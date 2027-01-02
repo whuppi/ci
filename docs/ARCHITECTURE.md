@@ -167,11 +167,11 @@ A row in a virtual machine runs the package's code, so nothing of the machine's 
 
 ### A stranger's rows that need the key
 
-A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`outside.yml`, its steps in `outside_steps`), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork or from Dependabot. It never moves one to a hosted Mac, and a pull request of this repository whose own run holds no key is red, since a green gate would stand for rows that no run ran, and a run of it without the key is red.
+A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`outside.yml`, its one step written by the tool), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork or from Dependabot. It never moves one to a hosted Mac, and a pull request of this repository whose own run holds no key is red, since a green gate would stand for rows that no run ran, and a run of it without the key is red.
 
 Its safety rests on the job holding nothing else, not on the machine's wall alone:
 
-- **The runner never holds the tree.** No checkout. The machine fetches the head commit by its forty hex digits, with its submodules, and deletes the unread files there (`macos-vm/guest_fetch.sh`). A row that names a source must run in a macOS virtual machine (`tool/ci/check_source.sh`).
+- **The runner never holds the tree.** No checkout. The machine fetches the head commit from this repository (`refs/pull/<n>/head` of a fork's pull request is there) by its forty hex digits, with its submodules, and deletes the unread files there (`macos-vm/guest_fetch.sh`). A row that names a source must run in a macOS virtual machine (`tool/ci/check_source.sh`).
 - **One secret, a token that reads.** The image key is in the environment of the setup steps of the approved rows jobs alone; the plan and the gate, which nobody approves, hold no secret.
 - **A person approves it.** The rows' jobs name the environment `outside`, which has a reviewer and no secret (`.github/reviews.yml`). The plan job is red when GitHub holds no reviewer for it. GitHub's approval of outside contributors does not hold this trigger, so without it anyone could start a machine for hours.
 - **The lint holds each of these** (`tool/lint_workflows.sh`, the strangers' road), and `.github/zizmor.yml` allows the trigger for this one file.

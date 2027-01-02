@@ -878,7 +878,7 @@ class Model {
     this.docLink,
     this.probe,
     this.rowSteps,
-    this.outsideSteps,
+    this.outsideSource = (folder: '.', prepare: ''),
     this.rowKeys,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
@@ -953,9 +953,9 @@ class Model {
   /// job unchanged; null when the model has no rows jobs to write.
   final String? rowSteps;
 
-  /// The file of the steps every job of the strangers' workflow runs
-  /// (`outside_steps`), null when the model has none.
-  final String? outsideSteps;
+  /// Where a row of the strangers' workflow fetches the tree into, and the words
+  /// it runs there after the fetch (`outside_source`).
+  final ({String folder, String prepare}) outsideSource;
 
   /// The path of the file that lists the row keys the row actions
   /// know, one per line, when the model names one.

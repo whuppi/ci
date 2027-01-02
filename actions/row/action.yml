@@ -28,12 +28,8 @@ inputs:
     description: "The key of a macOS machine's image (secrets.MACOS_VM_IMAGE_KEY), for the rows that say they need it (needs_key), else empty. It reaches row-setup alone, so the step that runs the package's code has no copy of it; do not give it in this step's env"
     required: false
     default: ''
-  source-repository:
-    description: "The strangers' road: a repository (owner/name) whose tree the row's macOS virtual machine fetches itself, at source-commit; the runner checks nothing out. Empty for every other row. The workflow is the base branch's"
-    required: false
-    default: ''
   source-commit:
-    description: "The commit of source-repository the machine fetches, forty hex digits; set both or neither"
+    description: "The strangers' road: the commit of this repository, such as a pull request's head from a fork, that the row's macOS virtual machine fetches itself, forty hex digits; the runner checks nothing out. Empty for every other row"
     required: false
     default: ''
   source-folder:
@@ -69,7 +65,6 @@ runs:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
         row-overrides: ${{ inputs.row-overrides }}
-        source-repository: ${{ inputs.source-repository }}
         source-commit: ${{ inputs.source-commit }}
         source-folder: ${{ inputs.source-folder }}
 
@@ -87,7 +82,6 @@ runs:
         rust-crates-slot: ${{ steps.setup.outputs.rust-crates-slot }}
         rust-crates-key: ${{ steps.setup.outputs.rust-crates-key }}
         rust-crates-paths: ${{ steps.setup.outputs.rust-crates-paths }}
-        source-repository: ${{ inputs.source-repository }}
         source-commit: ${{ inputs.source-commit }}
         source-folder: ${{ inputs.source-folder }}
         source-prepare: ${{ inputs.source-prepare }}

@@ -355,6 +355,21 @@ void main() {
       expect(off.outsideJobs, isEmpty);
     });
 
+    test('the tree of a stranger\'s row goes to one folder, with words and no shell', () {
+      expect(model('outside_source: { folder: ci, prepare: bash ci/x.sh ci }').outsideSource,
+          (folder: 'ci', prepare: 'bash ci/x.sh ci'));
+      expect(model('').outsideSource, (folder: '.', prepare: ''));
+      for (final String bad in <String>[
+        'outside_source: { folder: a/b }',
+        'outside_source: { folder: .. }',
+        'outside_source: { prepare: "a && b" }',
+        'outside_source: { prepare: "a  b" }',
+        'outside_source: { words: x }',
+      ]) {
+        expect(() => model(bad), throwsA(isA<FormatException>()), reason: bad);
+      }
+    });
+
     test('is true or false', () {
       expect(() => model('virtual_macs: on-always'),
           throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message', 'virtual_macs: must be true or false')));

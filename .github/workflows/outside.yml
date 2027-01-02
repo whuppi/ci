@@ -72,16 +72,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
-      # The steps of every job of the strangers' workflow (outside.yml), written into each
-      # job unchanged by `make support-write` (`outside_steps` in tool/support.yaml names
-      # this file). The runner checks nothing out: the machine fetches the pull request's
-      # tree by its commit into the folder ci of a package, which the tree's own script
-      # then lays out, as the rows of checks.yml do on the runner.
       - uses: whuppi/ci/actions/row@main
         with:
           row: ${{ toJSON(matrix) }}
           image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
-          source-repository: ${{ github.event.pull_request.head.repo.full_name }}
           source-commit: ${{ github.event.pull_request.head.sha }}
           source-folder: ci
           source-prepare: bash ci/tool/ci/self_package.sh ci
@@ -104,16 +98,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
-      # The steps of every job of the strangers' workflow (outside.yml), written into each
-      # job unchanged by `make support-write` (`outside_steps` in tool/support.yaml names
-      # this file). The runner checks nothing out: the machine fetches the pull request's
-      # tree by its commit into the folder ci of a package, which the tree's own script
-      # then lays out, as the rows of checks.yml do on the runner.
       - uses: whuppi/ci/actions/row@main
         with:
           row: ${{ toJSON(matrix) }}
           image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
-          source-repository: ${{ github.event.pull_request.head.repo.full_name }}
           source-commit: ${{ github.event.pull_request.head.sha }}
           source-folder: ci
           source-prepare: bash ci/tool/ci/self_package.sh ci

@@ -101,7 +101,7 @@
 #        rows checks nothing out and brings no tree onto the runner, reads no
 #        secret but the image key and GITHUB_TOKEN, grants no write, uses only
 #        whuppi/ci's and pinned actions, names an environment on every rows job,
-#        and gives every row the source its machine fetches.
+#        and gives every row the pull request's head for its machine to fetch.
 #  19. a Mac job is a row the model writes — no label of the claimed system of
 #        the tool's data/places.json is a runs-on, a matrix runner or a choice or
 #        default of a runner input outside a support:begin block, in an
@@ -965,8 +965,8 @@ end_section "no Mac label is written by hand"
 # safety is that the job holds nothing else: the runner checks nothing out, one
 # secret, read by a job whose environment a person approves and by no other, no
 # permission beyond what a job writes out as a map, none of them write, pinned
-# actions, an approval on every rows job, and every row names the source the
-# machine fetches.
+# actions, an approval on every rows job, and every row's machine fetches the
+# pull request's head.
 begin "a workflow on pull_request_target with rows holds nothing but the image key"
 reviews='{}'
 [ -f .github/reviews.yml ] && reviews="$(yq -o=json '.' .github/reviews.yml 2>/dev/null || echo '{}')"
@@ -1012,8 +1012,8 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
           (select([$j.steps // [] | .[] | (.uses // "") | select(test("actions/row(-setup|-run)?(@|$)"))] | length > 0)
              | (if $j.environment == null then "job \($k) runs a stranger\u0027s rows and names no environment, whose approval holds them\t\($k):" else empty end),
                ($j.steps[] | select((.uses // "") | test("actions/row(-setup|-run)?(@|$)"))
-                 | if ((.with["source-commit"] // "") == "" or (.with["source-repository"] // "") == "") then
-                     "job \($k) runs a row with no source-repository and source-commit, so it would run what the runner holds\t\(.uses)"
+                 | if (.with["source-commit"] // "") != "${{ github.event.pull_request.head.sha }}" then
+                     "job \($k) runs a row whose source-commit is not the pull request\u0027s head (${{ github.event.pull_request.head.sha }}), so it would not run what the pull request holds\t\(.uses)"
                    else empty end)))
     ' <<<"$json")"; then
     finding "$f" 1 "the road's check did not run on this file (jq failed above)"

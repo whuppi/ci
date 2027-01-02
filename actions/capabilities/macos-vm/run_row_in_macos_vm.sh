@@ -154,8 +154,8 @@ else
   # The strangers' road: the machine fetches the tree itself, so the runner never holds it.
   fetch="$(printf 'ROW_UNREAD=%q bash /Users/runner/ci/actions/capabilities/macos-vm/guest_fetch.sh %q %q %q %q' \
     "${ROW_UNREAD:-drop}" "$ROW_SOURCE_REPOSITORY" "$ROW_SOURCE_COMMIT" "$guest_work" "${ROW_SOURCE_FOLDER:-.}")"
-  read -r -a words <<< "${ROW_SOURCE_PREPARE:-}"
-  for word in ${words[@]+"${words[@]}"}; do fetch="$fetch $(printf '%q' "$word")"; done
+  read -r -a prepare_words <<< "${ROW_SOURCE_PREPARE:-}"
+  for word in ${prepare_words[@]+"${prepare_words[@]}"}; do fetch="$fetch $(printf '%q' "$word")"; done
   vm_ssh_command
   BOUNDED_GROUP=1 bounded "$MACOS_VM_COPY_LIMIT" bash "$here/../../../tool/ci/guest_output.sh" "${VM_SSH[@]}" "$fetch" ||
     vm_fail "the virtual machine could not fetch $ROW_SOURCE_REPOSITORY at $ROW_SOURCE_COMMIT"

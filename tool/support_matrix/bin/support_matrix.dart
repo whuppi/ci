@@ -774,8 +774,8 @@ class _Analysis {
 /// The text of the model's `row_steps` file, the steps every rows job runs; a
 /// model with no `row_steps` key has none. A file that is missing is a
 /// `row-steps` problem.
-String _rowStepsText(Model model, List<Problem> problems, {String? from}) {
-  final String? path = from ?? model.rowSteps;
+String _rowStepsText(Model model, List<Problem> problems) {
+  final String? path = model.rowSteps;
   if (path == null) {
     return '';
   }
@@ -799,6 +799,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   final List<Problem> stepProblems = <Problem>[
     ...roadmapProblems(model, roadmapText),
   ];
+  final String? ref = _outsideRef(model);
   final Generated generated = generateBlocks(
     model,
     derived.rows,
@@ -806,9 +807,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     _pubspecText(model),
     _rowStepsText(model, stepProblems),
     _systemReleases(),
-    model.outsideSteps == null
-        ? ''
-        : _rowStepsText(model, stepProblems, from: model.outsideSteps),
+    ref == null ? '' : _outsideStepText(model, ref),
   );
   final List<Problem> artifactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[
@@ -1040,9 +1039,47 @@ String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
 /// contract is in `actions/plan`).
 const String planTablePath = 'tool/support.plan.json';
 
+/// The ref of whuppi/ci that the workflow with the block `outside-rows` calls its
+/// plan at, which its rows are written with; null when no generated file has both.
+String? _outsideRef(Model model) {
+  for (final String path in model.generated) {
+    final File file = File(path);
+    if (!file.existsSync()) {
+      continue;
+    }
+    final String text = file.readAsStringSync();
+    if (blocksIn(text).containsKey('outside-rows')) {
+      final RegExpMatch? use =
+          RegExp(r'uses:\s+whuppi/ci/actions/plan@(\S+)').firstMatch(text);
+      if (use != null) {
+        return use.group(1);
+      }
+    }
+  }
+  return null;
+}
+
+/// The one step of every job of the strangers' workflow: the row, with the key
+/// where the row says it needs it and the pull request's head fetched in the
+/// machine by its commit.
+String _outsideStepText(Model model, String ref) {
+  final ({String folder, String prepare}) source = model.outsideSource;
+  final String lines = <String>[
+    if (source.folder != '.') '    source-folder: ${source.folder}',
+    if (source.prepare.isNotEmpty) '    source-prepare: ${source.prepare}',
+  ].map((String line) => '$line\n').join();
+  final String text = File(
+          '${File.fromUri(Platform.script).parent.parent.path}/data/strangers_step.yml')
+      .readAsStringSync();
+  return text
+      .replaceFirst(RegExp(r'^#[^\n]*\n(#[^\n]*\n)*'), '')
+      .replaceAll('{ref}', ref)
+      .replaceAll('{source}\n', lines);
+}
+
 /// The problems of the strangers' road: with the switch on and rows that need the
 /// image key, one generated workflow carries the blocks `outside-rows`,
-/// `runner-labels` and `gate-needs`, and the model names its steps. Without it a
+/// `runner-labels` and `gate-needs`, and calls the plan of whuppi/ci. Without it a
 /// fork's pull request would never run those rows.
 List<Problem> _outsideProblems(Model model, Generated generated) {
   final List<String> carriers = <String>[];
@@ -1078,12 +1115,10 @@ List<Problem> _outsideProblems(Model model, Generated generated) {
       ),
     ];
   }
-  if (model.outsideSteps == null) {
+  if (_outsideRef(model) == null) {
     return <Problem>[
-      Problem(
-        'bad-outside-block',
-        'a generated workflow carries the block outside-rows and the model states no outside_steps, the steps its jobs run',
-      ),
+      Problem('bad-outside-block',
+          'the workflow with the block outside-rows calls no whuppi/ci/actions/plan, whose ref its rows are written with'),
     ];
   }
   return const <Problem>[];

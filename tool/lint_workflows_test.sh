@@ -1522,8 +1522,7 @@ road_job="  rows:
         with:
           row: '{}'
           image-key: \${{ secrets.MACOS_VM_IMAGE_KEY }}
-          source-repository: \${{ github.event.pull_request.head.repo.full_name }}
-          source-commit: $sha"
+          source-commit: \${{ github.event.pull_request.head.sha }}"
 repo="$work/road"
 new_repo "$repo"
 mkdir -p "$repo/.github"
@@ -1550,7 +1549,8 @@ road "a write permission is refused" "grants contents: write" 's|contents: read|
 road "an action that is not pinned is refused" "neither whuppi/ci's nor pinned" \
   's|    steps:|    steps:\n      - uses: someone/thing@v1|'
 road "rows with no environment are refused" "names no environment" '/environment:/d'
-road "a row with no source is refused" "no source-repository and source-commit" '/source-commit:/d'
+road "a row with no source is refused" "is not the pull request" '/source-commit:/d'
+road "a typed commit is refused" "is not the pull request" 's|source-commit: .*|source-commit: ${{ github.sha }}|'
 road "a rows job with no permissions map is refused" "states no permissions map" '/permissions:/,+1d'
 road "a job that reads the key and names no environment is refused" "reads the secret MACOS_VM_IMAGE_KEY and names no environment" '/environment:/d'
 road "an environment with no reviewers is refused" "states with no list of reviewers" 's|environment: outside|environment: open|'

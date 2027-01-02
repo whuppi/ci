@@ -25,12 +25,8 @@ inputs:
     description: "Keys the caller's rows carry for its own use, separated by spaces (no key holds a space); the row check accepts them"
     required: false
     default: ''
-  source-repository:
-    description: "The strangers' road: the repository whose tree the machine fetches itself (actions/row's source-repository). A row that sets it runs in a macOS virtual machine, and nothing of the tree is read on the runner"
-    required: false
-    default: ''
   source-commit:
-    description: "The commit the machine fetches, forty hex digits"
+    description: "The strangers' road: the commit of this repository that the machine fetches itself, forty hex digits; the runner checks nothing out. Empty for every other row"
     required: false
     default: ''
   source-folder:
@@ -102,7 +98,7 @@ runs:
     # The strangers' road: the source is checked before any capability runs, and
     # nothing of it reaches the runner.
     - name: Check the row's source
-      if: inputs.source-commit != '' || inputs.source-repository != ''
+      if: inputs.source-commit != ''
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../../tool/ci/check_source.sh"
       env:

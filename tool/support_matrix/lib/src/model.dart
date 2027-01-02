@@ -32,7 +32,7 @@ Model parseModel(String yamlText,
     'doc_link',
     'probe',
     'row_steps',
-    'outside_steps',
+    'outside_source',
     'row_keys',
     'ranges',
     'claims',
@@ -125,12 +125,26 @@ Model parseModel(String yamlText,
     }
   }
 
-  String? outsideSteps;
-  if (top.containsKey('outside_steps')) {
-    outsideSteps = _string(top['outside_steps'], 'outside_steps');
-    if (outsideSteps.trim().isEmpty) {
-      throw const FormatException('outside_steps: is empty');
+  ({String folder, String prepare}) outsideSource = (folder: '.', prepare: '');
+  if (top.containsKey('outside_source')) {
+    final Map<String, Object?> map = _map(top['outside_source'], 'outside_source');
+    _only(map, 'outside_source', const <String>{'folder', 'prepare'});
+    final String folder = map.containsKey('folder')
+        ? _string(map['folder'], 'outside_source.folder')
+        : '.';
+    final String prepare = map.containsKey('prepare')
+        ? _string(map['prepare'], 'outside_source.prepare')
+        : '';
+    if (!RegExp(r'^(\.|[A-Za-z0-9][A-Za-z0-9._-]*)$').hasMatch(folder)) {
+      throw const FormatException(
+          "outside_source.folder: is '.' or one folder's name");
     }
+    if (prepare.isNotEmpty &&
+        !RegExp(r'^[A-Za-z0-9._/=:-]+( [A-Za-z0-9._/=:-]+)*$').hasMatch(prepare)) {
+      throw const FormatException(
+          'outside_source.prepare: is words split at single spaces; no quote and no operator');
+    }
+    outsideSource = (folder: folder, prepare: prepare);
   }
   String? rowSteps;
   if (top.containsKey('row_steps')) {
@@ -222,7 +236,7 @@ Model parseModel(String yamlText,
     docLink: docLink,
     probe: probe,
     rowSteps: rowSteps,
-    outsideSteps: outsideSteps,
+    outsideSource: outsideSource,
     rowKeys: rowKeys,
     ranges: ranges,
     claims: claims,

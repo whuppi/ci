@@ -27,12 +27,8 @@ inputs:
     description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching key may be named: cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
-  source-repository:
-    description: "The strangers' road: a repository (owner/name) whose tree the row's macOS virtual machine fetches itself, at source-commit; the runner checks nothing out. Empty for every other row. The workflow is the base branch's"
-    required: false
-    default: ''
   source-commit:
-    description: "The commit of source-repository the machine fetches, forty hex digits; set both or neither"
+    description: "The strangers' road: the commit of this repository, such as a pull request's head from a fork, that the row's macOS virtual machine fetches itself, forty hex digits; the runner checks nothing out. Empty for every other row"
     required: false
     default: ''
   source-folder:
@@ -112,17 +108,6 @@ runs:
       run: bash "$GITHUB_ACTION_PATH/check_make_args.sh" "$ROW_ARGS" "$RUNNER_TEMP/make-args.txt"
       env:
         ROW_ARGS: ${{ steps.row.outputs.args }}
-
-    # A row that fetches its source runs in its machine, never on the runner.
-    - name: Check the row's source
-      if: inputs.source-commit != '' || inputs.source-repository != ''
-      shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/check_source.sh"
-      env:
-        ROW_SOURCE_REPOSITORY: ${{ inputs.source-repository }}
-        ROW_SOURCE_COMMIT: ${{ inputs.source-commit }}
-        ROW_SOURCE_FOLDER: ${{ inputs.source-folder }}
-        ROW_MACOS_VM: ${{ inputs.macos-vm-dir }}
 
     - name: Compose run script
       shell: bash
@@ -205,6 +190,7 @@ runs:
         ARGS_FILE: ${{ runner.temp }}/make-args.txt
         INPUTS_ENV_FILE: ${{ inputs.env-file }}
         ROW_SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+        ROW_SOURCE_REPOSITORY: ${{ github.repository }}
         ROW_SOURCE_COMMIT: ${{ inputs.source-commit }}
         ROW_SOURCE_FOLDER: ${{ inputs.source-folder }}
         ROW_SOURCE_PREPARE: ${{ inputs.source-prepare }}

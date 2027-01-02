@@ -1,0 +1,9 @@
+# The one step of every job of the strangers' workflow, which the support tool
+# writes: {ref} is the ref the workflow calls whuppi/ci's plan at, {source} the
+# lines of the model's outside_source, empty for none.
+- uses: whuppi/ci/actions/row@{ref}
+  with:
+    row: ${{ toJSON(matrix) }}
+    image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+    source-commit: ${{ github.event.pull_request.head.sha }}
+{source}
