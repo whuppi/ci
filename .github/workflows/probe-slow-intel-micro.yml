@@ -164,11 +164,11 @@ jobs:
             for f in /sys/module/kvm/parameters/* /sys/module/kvm_intel/parameters/* /sys/module/kvm_amd/parameters/*; do
               [ -r "$f" ] && echo "${f#/sys/module/}=$(cat "$f" 2> /dev/null)"
             done
-            grep -m1 '^vmx flags' /proc/cpuinfo
-            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||'
-            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 20
+            grep -m1 '^vmx flags' /proc/cpuinfo || echo "no vmx flags line"
+            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||' || echo "no vulnerabilities files"
+            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 20 || echo "nothing of KVM or Hyper-V in dmesg"
             sudo apt-get install -qq -y "linux-tools-$(uname -r)" linux-tools-common > /dev/null 2>&1 || true
-            sudo perf stat -e cycles,instructions,branch-misses,cache-misses -- true 2>&1 | head -n 12
+            sudo perf stat -e cycles,instructions,branch-misses,cache-misses -- true 2>&1 | head -n 12 || echo "perf stat: no counters here"
           } | tee "$OUT/result.txt"
       - name: The machine
         if: env.NEEDED == 'true'
