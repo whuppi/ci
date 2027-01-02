@@ -1,0 +1,116 @@
+name: Probe, x86Sim 0.24.0 with our translator
+# Build 1 on runners: ci's three x86Sim rows with no translator pinned, the translator built as
+# the publishing workflow builds it, and the 27.2 row again with that library put in by the
+# row's own steps, the registry replaced by a folder. Nothing is pushed anywhere.
+on:
+  push:
+    branches: [probe/x86sim-24]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  plain:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise]", runner: "ubuntu-24.04", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "27.2", ios-simulator-model: "iPhone 17e", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
+          - { name: "capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise]", runner: "ubuntu-24.04", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.5", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
+          - { name: "capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise]", runner: "ubuntu-24.04", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.3.1", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+  build:
+    name: The translator, built as it will be published
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free the disk
+        run: bash actions/capabilities/macos-vm/clear_disk.sh --keep-tools
+      - name: Build, with the translator's tests
+        run: bash actions/capabilities/x86sim/build_translator.sh "$RUNNER_TEMP/work" "$RUNNER_TEMP/translator"
+      - name: Its checksum beside the probe's
+        env:
+          PROBE_53207128631: d58d1192b3fc25b0
+        run: |
+          out="$RUNNER_TEMP/translator"
+          {
+            echo "- this build: $(sha256sum < "$out/libarm64jit.so" | cut -c1-16), $(wc -c < "$out/libarm64jit.so") bytes"
+            echo "- probe 53207128631 built: $PROBE_53207128631, 9623992 bytes"
+            strings -a "$out/libarm64jit.so" | grep -E '^(Ubuntu )?clang version|^GCC: ' | sort -u | sed 's/^/- /'
+            (cd "$out" && find . -type f | sort)
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: translator, path: "${{ runner.temp }}/translator", if-no-files-found: error, retention-days: 14 }
+  patched:
+    name: ${{ matrix.name }} [our translator]
+    needs: [build]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise]", runner: "ubuntu-24.04", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "27.2", ios-simulator-model: "iPhone 17e", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: translator, path: "${{ runner.temp }}/translator" }
+      - name: A registry that is a folder, and its pin
+        env:
+          ORAS_STUB: |
+            #!/usr/bin/env bash
+            sha() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
+            case "$1 $2" in
+              "push "*)
+                while [ "$1" != --export-manifest ]; do shift; done
+                manifest="$2" archive="${4%%:*}"
+                cp "$archive" "$REGISTRY/$(sha "$archive")"
+                printf '{"artifactType":"application/vnd.whuppi.x86sim-translator.v1","layers":[{"digest":"sha256:%s"}]}' "$(sha "$archive")" > "$manifest"
+                cp "$manifest" "$REGISTRY/$(sha "$manifest")" ;;
+              "manifest fetch" | "blob fetch") out="$4" ref="${!#}"; cp "$REGISTRY/${ref##*sha256:}" "$out" ;;
+            esac
+        run: |
+          mkdir -p "$RUNNER_TEMP/registry" "$RUNNER_TEMP/stub"
+          printf '%s' "$ORAS_STUB" > "$RUNNER_TEMP/stub/oras"
+          chmod +x "$RUNNER_TEMP/stub/oras"
+          export REGISTRY="$RUNNER_TEMP/registry" X86SIM_ORAS="$RUNNER_TEMP/stub/oras" RESULT_FILE="$RUNNER_TEMP/pushed"
+          : > "$RESULT_FILE"
+          bash ci/actions/capabilities/x86sim/push_translator.sh "$RUNNER_TEMP/translator" ghcr.io/whuppi/ci/x86sim-translator:run-probe
+          ref="ghcr.io/whuppi/ci/x86sim-translator@$(sed -n 's/^digest=//p' "$RESULT_FILE")"
+          X86SIM_PINS="$PWD/ci/tool/versions.env" bash ci/actions/capabilities/x86sim/fetch_back_translator.sh "$RUNNER_TEMP/translator" "$ref"
+          sed -i.bak "s|^X86SIM_TRANSLATOR=\"\"|X86SIM_TRANSLATOR=\"$ref\"|" ci/tool/versions.env
+          grep -Fx "X86SIM_TRANSLATOR=\"$ref\"" ci/tool/versions.env
+          { echo "REGISTRY=$REGISTRY"; echo "X86SIM_ORAS=$X86SIM_ORAS"; } >> "$GITHUB_ENV"
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+      - name: What the processes have mapped at the row's end
+        if: always()
+        run: |
+          sed 's/^/- the pinned library: /' "$RUNNER_TEMP/x86sim/translator.sha256" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash ci/actions/capabilities/x86sim/check_translator.sh | tee -a "$GITHUB_STEP_SUMMARY"

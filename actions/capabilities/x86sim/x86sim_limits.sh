@@ -8,3 +8,5 @@
 : "${X86SIM_FETCH_LIMIT:=5400}"       # seconds a runtime may take to download and unpack
 : "${X86SIM_TRANSLATE_LIMIT:=3600}"   # seconds the runtime's code may take to be translated ahead
 : "${X86SIM_BOOT_LIMIT:=900}"         # seconds a device may take to reach its home screen
+: "${X86SIM_TRANSLATOR_LIMIT:=600}"   # seconds one fetch or push of the translator library may take
+: "${X86SIM_TESTS_LIMIT:=900}"        # seconds the translator's own tests may take when it is built

@@ -211,6 +211,20 @@ A commit that a tool authored, committed or is named in by a trailer now fails: 
 
 Optional: a row that needs no Flutter SDK (a Rust-only or shell-only row) sets `fvm: false` in its `keys`, and its run script sets no `DART` and runs no `flutter doctor`; such a row cannot run inside `linux-vm`, and it cannot set `fvm-floor: true`. A package that ships Linux libraries may run `bash tool/ci_tool.sh tool/check_glibc_ceiling.sh --glibc <x.y> <library>...` on them.
 
+## A new version of x86Sim
+
+The release and our translator library go together: the library is built from the release's own commit with our changes, and `install_translator.sh` refuses one that was built for another version.
+
+1. In `whuppi/x86sim` and `whuppi/dynarmic`, make a branch `ci/v<version>-patches` on the release's commit and on the translator commit it names (`external/dynarmic`), and put our commits on them. A commit that x86Sim took upstream is dropped. Rebase (three-way), never apply the patch files one after another: a file that fails takes every later one down with it. On x86Sim 0.24.2 (translator `dda48a97`) three of the seven translator commits conflict and four are clean, all three from upstream's `086cfd3d`, which saves an image without copying it:
+   - "release the link records of a dropped block": upstream put the lookup-table insert behind `keeps_lookup_tables`, on the lines where ours files the block's link records.
+   - "drop only the blocks whose bytes an invalidation touches": upstream replaced `block_ranges.AddRange` with `AddBlockRange`, on the two lines where ours widens the range.
+   - "flush a full shared code cache and go on": upstream gave `DropLiveTranslations` a list of pinned pages (and `0ada4c6d` added a function beside it), where ours changes that declaration.
+   A clean rebase is not a working one: the translator's tests and a long suite decide.
+2. In `tool/versions.env`, raise `X86SIM_VERSION` with the AppImage's digest, set `X86SIM_SOURCE_COMMIT` and `X86SIM_TRANSLATOR_COMMIT` to the two branch heads, and empty `X86SIM_TRANSLATOR`.
+3. Push that commit to the branch `publish/x86sim-translator`. The run builds the library, runs the translator's tests, publishes it and prints the line for `X86SIM_TRANSLATOR`. Put the line in.
+4. A reader proves where the file came from with `gh attestation verify oci://<the pinned reference> --repo whuppi/ci`; the run it names is of the commit whose `versions.env` names the two source commits, and the archive's `SOURCES.txt` repeats them.
+5. Run the x86Sim rows of `checks.yml` on every runtime they name, and one long suite, before the release.
+
 ## When a pinned asset breaks
 
 When the `pin-availability` job of `checks.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.
