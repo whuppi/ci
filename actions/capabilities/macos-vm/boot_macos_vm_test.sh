@@ -45,7 +45,7 @@ echo "qemu $*" >> "$CALLS"
 echo "key in qemu: ${MACOS_VM_IMAGE_KEY:-none}" >> "$CALLS"
 [ -z "${QEMU_DIES:-}" ] || kill -s "$QEMU_DIES" "$$"
 [ -z "${QEMU_REFUSES:-}" ] || { echo "$QEMU_REFUSES" >&2; exit "${QEMU_EXIT:-1}"; }
-echo "a line of qemu"
+echo "${QEMU_SAYS:-a line of qemu}"
 exec sleep "${QEMU_LIVES:-60}"
 STUB
 {
@@ -232,9 +232,27 @@ run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=1 CHECK_SAYS="t
 has "$dir/out" "cannot run an arm64 machine here (exit 1): this host's KVM lacks immediate exits"
 hasnt "$dir/calls" "-M vmapple"
 ok "a host Rootstock refuses is red with its own sentence, before the machine starts"
-run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=2 MACOS_VM_TRANSLATED="$dir/elsewhere"
-has "$dir/calls" "store=$dir/elsewhere,"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=2 MACOS_VM_TRANSLATED="$dir/elsewhere/code"
+has "$dir/calls" "store=$dir/elsewhere/code,"
 ok "a processor Rootstock could not test is no refusal, and the translated code goes where it is told"
+# qemu makes that file as the machine's user, which holds nothing: its folder is opened to it.
+grep -F "rwx -m d:u:997:rwx" "$dir/calls" | grep -E " $dir/elsewhere\$" > /dev/null ||
+  fail "the machine's user cannot make the translated code in $dir/elsewhere: $(grep setfacl "$dir/calls")"
+hasnt "$dir/out" "no file for its translated code"
+ok "the folder of the translated code is opened to the machine's user"
+mkdir -p "$dir/shared" && echo "a file of the runner" > "$dir/shared/other"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_TRANSLATED="$dir/shared/code"
+has "$dir/out" "is opened to the machine's user, so it holds that file alone"
+if grep -F "setfacl" "$dir/calls" | grep -E " $dir/shared\$" > /dev/null; then fail "a folder with other files was opened"; fi
+ok "a folder that holds anything else is not opened to the machine's user"
+# The place the action gives is a folder of its own, not the runner's temporary folder.
+grep -F 'MACOS_VM_TRANSLATED: ${{ runner.temp }}/macos-vm-translated/code' "$here/action.yml" > /dev/null ||
+  fail "action.yml does not give the translated code a folder of its own"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" \
+  QEMU_SAYS="qemu-system-aarch64: warning: rootstock: no translation file: Could not create '/x/code': Permission denied"
+has "$dir/out" "::warning::macos-vm: qemu has no file for its translated code, so every start of the machine translates all anew: Could not create '/x/code': Permission denied"
+ok "a machine that runs without the file of its translated code says so in the job's log"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=2
 has "$dir/calls" "ssh password admin: cat > /tmp/user.sh"
 has "$dir/calls" "ssh password runner: sudo -n true && test -O ~ && test -w ~"
 has "$dir/calls" "ssh runner: sw_vers"

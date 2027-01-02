@@ -174,7 +174,7 @@ runs:
         MACOS_VM_SYSTEM_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/system', runner.temp) || '' }}
         IOS_SIMULATOR_SCALE: ${{ inputs.simulator-scale || (inputs.arch == 'arm64' && '6' || '1') }}
         MACOS_VM_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/state', runner.temp) || '' }}
-        MACOS_VM_TRANSLATED: ${{ runner.temp }}/macos-vm-translated-code
+        MACOS_VM_TRANSLATED: ${{ runner.temp }}/macos-vm-translated/code
         INPUTS_CPUS: ${{ inputs.cpus }}
         MACOS_VM_ANDROID: ${{ inputs.android }}
         MACOS_VM_MACOS: ${{ steps.system.outputs.macos }}

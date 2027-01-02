@@ -28,7 +28,9 @@
 #   MACOS_VM_AGENT_OFF      `true` leaves the guest agent's port out; screen_arm64.sh sets it
 #                           for the second start when the guest says the agent is off
 #   MACOS_VM_TRANSLATED     the file of the translated code (default translated-code in the
-#                           state folder). It grows to 15 GB at most; a row used 1 to 2
+#                           state folder's qemu folder), or a file in a folder of its own,
+#                           which is opened to the machine's user. It grows to 15 GB at
+#                           most; a row used 1 to 2
 # Overrides for the offline test: MACOS_VM_MEMINFO, the host's numbers, and MACOS_VM_CGROUP,
 # the control group of a machine without swap.
 #
@@ -71,6 +73,17 @@ with open(sys.argv[1], encoding="utf8") as config:
 PYTHON
 )"
 export VM_QEMU="$image/qemu-system-aarch64"
+# The translated code. qemu makes the file, as the machine's user, so that user writes its
+# folder: $vm/qemu, which it writes anyway, or a folder of the file's own, never one that
+# holds anything else.
+store="${MACOS_VM_TRANSLATED:-$vm/qemu/translated-code}"
+folder="$(dirname "$store")"
+mkdir -p "$folder"
+if [ "$folder" != "$vm/qemu" ]; then
+  other="$(find "$folder" -mindepth 1 -maxdepth 1 ! -name "$(basename "$store")" | sed -n 1p)"
+  [ -z "$other" ] || vm_fail "the folder of the translated code, $folder, is opened to the machine's user, so it holds that file alone, and it holds $other too"
+  export VM_WRITE_DIRS="$folder"
+fi
 # The drives are the x64 machine's (boot_macos_vm.sh). cache=unsafe answers a flush or a
 # barrier of the guest without writing the image to the runner's disk; macOS syncs often, and
 # each of those writes made it wait. A restart of the guest, or a new qemu on the same disk,
@@ -86,7 +99,7 @@ fast_disk="cache=unsafe,discard=unmap"
 # reads the port's capability list, whose links go down in address, for ever, which costs
 # one processor and some 30,000 exits to qemu a second.
 VM_ARGS=(
-  -accel "rootstock,monitor=$image/rootstock.bin,store=${MACOS_VM_TRANSLATED:-$vm/qemu/translated-code},store-size=15G"
+  -accel "rootstock,monitor=$image/rootstock.bin,store=$store,store-size=15G"
   -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
   -m "${memory}M" -object "memory-backend-memfd,id=ram,size=${memory}M,share=on,prealloc=on"
   -smp "$cpus" -bios "$image/ambrosia.bin"

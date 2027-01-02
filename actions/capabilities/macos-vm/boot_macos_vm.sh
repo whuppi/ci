@@ -160,6 +160,11 @@ if [ -n "${MACOS_VM_MACOS:-}" ]; then
   echo "macos-vm: the row runs in $(cat "$vm/system")"
 fi
 
+# qemu runs on without the file of its translated code, and then every start of the machine
+# translates all anew. It says so in its log alone, so the job's log says it too.
+lost="$(grep -m1 -F 'rootstock: no translation file' "$vm/qemu.log" || true)"
+[ -z "$lost" ] ||
+  echo "::warning::macos-vm: qemu has no file for its translated code, so every start of the machine translates all anew:${lost##*no translation file:}"
 echo "macos-vm: up"
 write_result dir "$vm"
 write_result port "$port"

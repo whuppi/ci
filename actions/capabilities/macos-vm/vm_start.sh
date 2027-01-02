@@ -2,9 +2,11 @@
 # The start of qemu (vm_start, which macos_vm_lib.sh sources), as the user that holds
 # nothing and whose way to the host is closed (tool/ci/close_host.sh) when the machine
 # runs a package's code. It takes VM_ARGS, vm, VM_QEMU, VM_GROUP, VM_NET_USER
-# (<uid>:<gid>) and VM_READ_DIRS (folders that user reads, split at spaces) from the
-# caller. $vm/qemu is the one folder it writes: the monitor's socket and its HOME are
-# there, and the files the runner itself reads or runs stay outside it.
+# (<uid>:<gid>), VM_READ_DIRS (folders that user reads) and VM_WRITE_DIRS (folders it makes
+# files in, besides $vm/qemu), both split at spaces, from the caller. Of the state folder
+# $vm/qemu is the one it writes: the monitor's socket and its HOME are there, and the files
+# the runner itself reads or runs stay outside it. A folder of VM_WRITE_DIRS holds only what
+# qemu itself makes and reads (the translated code, boot_arm64.sh).
 
 # The variables of the caller that cross sudo to qemu, and no other: screen_lib.sh's
 # settings of the screen, and HOME, where Mesa, which draws it, keeps its cache. Each
@@ -28,6 +30,7 @@ vm_grant() {
     done <<< "${word//,/$'\n'}"
   done
   for dir in ${VM_READ_DIRS:-}; do grant+=(--read "$dir"); done
+  for dir in ${VM_WRITE_DIRS:-}; do grant+=(--write "$dir"); done
   bash "$lib_dir/../../../tool/ci/grant_access.sh" "${VM_NET_USER%:*}" "${grant[@]}"
 }
 
