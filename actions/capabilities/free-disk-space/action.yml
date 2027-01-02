@@ -5,6 +5,12 @@ description: >
   preinstalled SDKs the build never uses (~25 GB). macOS/Windows: no-op
   (ample headroom).
 
+inputs:
+  keep-android-sdk:
+    description: "true keeps the runner's Android SDK, which a phone on this runner starts from; actions/row-setup gives it for a row with android-emulator"
+    required: false
+    default: 'false'
+
 runs:
   using: composite
   steps:
@@ -22,7 +28,7 @@ runs:
         # before this step runs, and deleting it breaks every build
         # invocation that follows. v2 renamed `tool-cache` to this.
         preinstalled-runtimes: false
-        android: true
+        android: ${{ inputs.keep-android-sdk != 'true' }}
         dotnet: true
         haskell: true
         large-packages: true
