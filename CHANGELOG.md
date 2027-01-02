@@ -38,6 +38,7 @@ Caches leave the GitHub Actions cache for one public package per repository, and
 - Changed a row's limit in an arm64 virtual Mac to 20 minutes of boot plus four times its hosted limit, so a row on a slow hosted processor finishes instead of failing at it
 - Changed the sweep of `auto-close.yml` to a script of this repository in place of `actions/stale`, which kept its state in the Actions cache; the window and the notices stay as they were
 - Added `tool/ci/print_environments.sh` and `tool/ci/check_environments.sh`, and the organisation secret `MACOS_VM_IMAGE_KEY` in `org.secrets`
+- Fixed `ios-simulator-runtime: newest` failing on a Mac whose newest iOS runtime is for one phone alone (iOS 27.1 has the iPhone Duo alone): it takes the newest runtime that has the row's phone, and the log names each newer one it passed over
 
 ## 17.0.0
 

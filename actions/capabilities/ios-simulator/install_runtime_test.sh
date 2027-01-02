@@ -515,6 +515,36 @@ grep -F -x "iOS 26.5: took build 23F1 for iPhone 16, passed over 23F2" "$STATE/o
 build_has 23F1
 ok "among runtimes of one version the one that has the model is taken, and the output names both builds"
 
+# --- newest and a runtime made for one phone alone --------------------------
+
+# An image lists iOS 27.1, made for iPhone Duo alone, above iOS 26.5.
+one_phone() {
+  jq -n '{runtimes: [
+    {identifier: "com.apple.CoreSimulator.SimRuntime.iOS-26-5", version: "26.5", platform: "iOS", isAvailable: true,
+     supportedDeviceTypes: [{name: "iPhone 16"}]},
+    {identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-1", version: "27.1", platform: "iOS", isAvailable: true,
+     supportedDeviceTypes: [{name: "iPhone Duo"}]}]}' > "$1"
+}
+prep onephone "26.5"
+one_phone "$dir/state-onephone/runtimes.json"
+run onephone INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 16'
+ok_run "newest past a runtime without the model"
+[ "$(cut -f1 "$STATE/devices.tsv")" = com.apple.CoreSimulator.SimRuntime.iOS-26-5 ] \
+  || fail "the device is not on the newest runtime with the model: $(cat "$STATE/devices.tsv")"
+result_has "version=26.5"
+grep -F -x "iOS 27.1 passed over for iOS 26.5: it has no iPhone 16, only iPhone Duo" "$STATE/out" > /dev/null \
+  || fail "the passed-over runtime is not said: $(cat "$STATE/out")"
+ok "newest is the newest runtime that has the model, and the log says which newer one was passed over and why"
+
+prep nophone "26.5"
+one_phone "$dir/state-nophone/runtimes.json"
+run nophone INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 13'
+[ "$status" = 1 ] || fail "a model no runtime has exited $status, expected 1"
+grep -F "no iOS runtime of this machine has the phone 'iPhone 13'; the newest, iOS 27.1, has: iPhone Duo" "$STATE/err" > /dev/null \
+  || fail "the phones of the newest runtime are not named: $(cat "$STATE/err")"
+[ ! -s "$STATE/devices.tsv" ] || fail "a device was made on a runtime without the model"
+ok "when no runtime has the model, newest fails and names the phones of the newest one"
+
 # --- the daemons of an iOS 27 device ----------------------------------------
 
 store_of() { echo "$STATE/stores/com.apple.CoreSimulator.SimDevice.AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/disabled.plist"; }

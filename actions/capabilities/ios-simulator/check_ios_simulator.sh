@@ -74,7 +74,12 @@ else
   runtimes="$(simctl_out list runtimes -j)" || die "'simctl list runtimes' failed"
   booted="$(jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
   [ -n "$booted" ] || die "wanted the version of runtime $runtime_id, found the machine does not list it"
-  newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
+  # As install_runtime.sh takes it: the newest runtime that has this phone, since a
+  # runtime can be made for one phone alone.
+  phone_type="$(jq -r --arg u "$udid" '.devices[][] | select(.udid == $u) | .deviceTypeIdentifier // empty' <<< "$devices")"
+  newest="$(jq -r --arg type "$phone_type" '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
+    | select($type == "" or (.supportedDeviceTypes // null) == null or any(.supportedDeviceTypes[]; .identifier == $type))
+    | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
   echo "booted $booted, newest listed $newest, asked $asked${IOS_SIMULATOR_VERSION:+, capability said $IOS_SIMULATOR_VERSION}"
   if [ -n "${IOS_SIMULATOR_VERSION:-}" ] && [ "$booted" != "$IOS_SIMULATOR_VERSION" ]; then
     die "wanted the runtime the capability reported, $IOS_SIMULATOR_VERSION, found the device on $booted"

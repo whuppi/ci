@@ -6,7 +6,7 @@
 # INPUTS_RUNTIME says what is wanted:
 #
 #   newest          the newest iOS runtime `xcrun simctl list runtimes -j` shows
-#                   as available; nothing is downloaded
+#                   as available that has the model; nothing is downloaded
 #   a version of runtimes.txt (the table beside this script, one line per
 #                   iOS the capability accepts), such as 18.6 or 17.5: a runtime
 #                   the machine already lists (a listed 26.0.1 answers 26.0) is
@@ -171,9 +171,11 @@ make_work() {
 
 # Reads the runtimes into runtimes_json and sets listed_id and listed_version to
 # the newest available iOS runtime that is wanted, or to nothing. wanted is the
-# version asked for (a listed 26.0.1 answers 26.0), or empty for any. A version
-# can have a second runtime made for one phone alone, so among runtimes of one
-# version the one that has the model is taken, and the output says which.
+# version asked for (a listed 26.0.1 answers 26.0), or empty for `newest`. A
+# runtime can be made for one phone alone (iOS 27.1 is iPhone Duo's), so `newest`
+# is the newest runtime that has the model, and each newer one passed over is
+# said with the phones it has. Among runtimes of one version the one that has the
+# model is taken, and the output says which.
 runtimes_json=""
 listed_id=""
 listed_version=""
@@ -183,7 +185,8 @@ list_runtime() {
   runtimes_json="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
   line="$(jq -r --arg want "$wanted" --arg model "$model" '
     [.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
-      | select($want == "" or .version == $want or (.version | startswith($want + ".")))]
+      | select(if $want == "" then any(.supportedDeviceTypes[]?; .name == $model)
+        else .version == $want or (.version | startswith($want + ".")) end)]
     | sort_by([(.version | split(".") | map(tonumber? // 0)), any(.supportedDeviceTypes[]?; .name == $model)])
     | last // empty
     | "\(.identifier) \(.version) \(.buildversion // "")"' <<< "$runtimes_json")" || die "the list of runtimes is not JSON"
@@ -195,6 +198,12 @@ list_runtime() {
     | if length < 2 then empty else
         "iOS \($version): took build \(map(select(.identifier == $id)) | first | build) for \($model), passed over \(map(select(.identifier != $id) | build) | join(" "))"
       end' <<< "$runtimes_json"
+  [ -z "$wanted" ] || return 0  # passes: a version that was asked for passes over no newer one
+  jq -r --arg version "$listed_version" --arg model "$model" '
+    def key: split(".") | map(tonumber? // 0);
+    [.runtimes[] | select(.platform == "iOS" and .isAvailable == true and (.version | key) > ($version | key))]
+    | sort_by(.version | key) | reverse[]
+    | "iOS \(.version) passed over for iOS \($version): it has no \($model), only \([.supportedDeviceTypes[]?.name] | join(", "))"' <<< "$runtimes_json"
 }
 
 install_package() {
@@ -335,7 +344,13 @@ build_shared_cache() {
 case "$mode" in
   newest)
     list_runtime ""
-    [ -n "$listed_id" ] || die "no iOS runtime is available on this machine"
+    if [ -z "$listed_id" ]; then
+      newest_has="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true)]
+        | sort_by(.version | split(".") | map(tonumber? // 0)) | last // empty
+        | "\(.version), has: \([.supportedDeviceTypes[]?.name] | join(", "))"' <<< "$runtimes_json")"
+      [ -z "$newest_has" ] || die "no iOS runtime of this machine has the phone '$model'; the newest, iOS $newest_has"
+      die "no iOS runtime is available on this machine"
+    fi
     min_sdk="$(awk -F'\t' -v v="$listed_version" '$0 !~ /^#/ && NF >= 6 && ($1 "") == (v "") { print $6; exit }' "$table")"
     [ -n "$min_sdk" ] || min_sdk="$(cut -d. -f1,2 <<< "$listed_version")"
     developer_dir="$(select_xcode "$listed_version" "$min_sdk")" || exit 1
@@ -348,7 +363,6 @@ if [ -n "$listed_id" ]; then
   echo "iOS $listed_version: runtime already listed"
 else
   case "$mode" in
-    newest) die "no iOS runtime is available on this machine" ;;
     package) install_package ;;
     download) download_runtime ;;
   esac

@@ -18,7 +18,8 @@ inputs:
       The iOS runtime to boot. Empty (the default) boots the runner image's own
       simulator. On both paths the device is booted and ready, and named in the
       `udid` output and in IOS_SIMULATOR_UDID. 'newest' is the newest runtime the
-      machine lists as available.
+      machine lists as available that has the model; a newer one without it (iOS
+      27.1 has the iPhone Duo alone) is passed over, and the log says so.
       Otherwise a version of runtimes.txt, the table beside this action (every
       released iOS from 15.2 that a hosted Mac can run); any other value is
       refused with the table's versions. A version the machine lists (18.6, or

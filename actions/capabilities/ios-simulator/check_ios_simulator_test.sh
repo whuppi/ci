@@ -143,4 +143,19 @@ for call in "list runtimes" "list devices" getenv get_app_container; do
 done
 ok "a simctl call that never ends fails at IOS_SIMULATOR_COMMAND_LIMIT"
 
+# A newer runtime made for one phone alone is not the newest of another phone.
+cat > "$dir/runtimes.json" <<'JSON'
+{"runtimes":[
+ {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-0","platform":"iOS","version":"26.0.1","isAvailable":true,
+  "supportedDeviceTypes":[{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-16"}]},
+ {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-1","platform":"iOS","version":"27.1","isAvailable":true,
+  "supportedDeviceTypes":[{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"}]}
+]}
+JSON
+printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[{"udid":"AAAA","state":"Booted","deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-16"}]}}\n' > "$dir/booted-phone.json"
+run booted-phone 26.0
+[ "$status" = 0 ] || fail "the newest runtime with the phone exited $status: $(cat "$dir/err")"
+grep -F "newest listed 26.0.1" "$dir/out" > /dev/null || fail "a runtime without the phone counts as the newest: $(cat "$dir/out")"
+ok "a newer runtime that lacks the booted phone is not the newest"
+
 echo "check_ios_simulator_test: all cases pass"
