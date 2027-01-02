@@ -1,0 +1,51 @@
+name: Probe - what locks the iOS 18.0 simulator
+
+# A probe branch only: this file and probe/. iOS 18.0 alone in the virtual Mac, three
+# times: as now, with SBDontLockEver written before the boot, and with every lock and dim
+# preference written before it. Each watches the screen from the boot on, and while a page
+# is refused tries a second boot, then the Home key through Simulator.app.
+on:
+  push:
+    branches: ['probe/ios18-lock']
+
+permissions: {}
+
+jobs:
+  lock:
+    name: ${{ matrix.name }} [${{ matrix.virtual_mac }}]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { name: "18.0 as now", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.0 PROBE_VARIANT=asis", screen: login, timeout_minutes: 240, job_timeout_minutes: 244, class: pairwise }
+          - { name: "18.0 dont lock ever", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.0 PROBE_VARIANT=ever", screen: login, timeout_minutes: 240, job_timeout_minutes: 244, class: pairwise }
+          - { name: "18.0 every preference", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.0 PROBE_VARIANT=all", screen: login, timeout_minutes: 240, job_timeout_minutes: 244, class: pairwise }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 157ae931bd3dee20d4faf578241c62cdb43b2166
+          persist-credentials: false
+          path: ci
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: probe-branch
+
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+
+      - name: Put the probe around the boot and the page
+        shell: bash
+        run: python3 -I probe-branch/probe/patch.py ci
+
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
