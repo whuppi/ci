@@ -1,0 +1,297 @@
+name: Probe, does writing speech synthesis off take speech from a page or an app
+on:
+  push:
+    branches: [probe/ios27-speech]
+permissions: {}
+# macOS 26 with Xcode 27.2 and its iOS 27.2 in the arm64 machine, as arm c of the arms probe.
+# Three jobs, each a phone set up by a row's own setup, which writes the quiet list off:
+#   listed    ci's list as it is, com.apple.sirittsd among it
+#   speech    the same list without com.apple.sirittsd
+#   nothing   no daemon written off (one label that does not exist)
+# Each asks a page (getVoices and speak, which Safari allows only after a tap) and an app
+# (AVSpeechSynthesizer: the voices, synthesis into buffers and speak), which is what WebKit calls.
+# Each also prints, from Apple's launchd files in the runtime, the services of every label of the
+# list and the frameworks that name them.
+env:
+  CI_REF: 445fdf449f0dd7daa1b172fbe795d3ffe6b6a427
+  PINS: |
+    CIRRUS_MACOS_TAHOE_XCODE_27_2_DIGEST="sha256:f8315a2f627daf64ab2c4e11d29a4d267953902a16151ee28fcdd7185927c317"
+defaults:
+  run:
+    shell: bash
+jobs:
+  phone:
+    name: ${{ matrix.arm }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        arm: [listed, speech, nothing]
+    env:
+      ARM: ${{ matrix.arm }}
+      ROW_IOS_SIMULATOR: "true"
+      ROW_IOS_SIMULATOR_RUNTIME: newest
+      ROW_IOS_SIMULATOR_MODEL: iPhone 17e
+      ROW_CACHE: "off"
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: macos-tahoe-xcode:27.2
+      MACOS_VM_MACOS: "26"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "600"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The pins, the package, the tests and the arm's list
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" pkg
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "V=$V"; echo "MACOS_VM_IMAGE_DIR=$V/image"
+            echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          printf '%s' "$PINS" >> ci/tool/versions.env
+          cp -R ci pkg/ci
+          (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          mkdir -p pkg/probe
+          list=ci/actions/capabilities/ios-simulator/quiet_services.txt
+          cp "$list" pkg/probe/quiet_services.txt
+          case "$ARM" in
+            speech) grep -v '^com\.apple\.sirittsd ' pkg/probe/quiet_services.txt > "$list" ;;
+            nothing) echo 'com.apple.probe.nothing  # no such service' > "$list" ;;
+          esac
+          echo "arm $ARM: $(grep -c '^com\.' "$list") labels written off, sirittsd $(grep -c sirittsd "$list")"
+          cat > pkg/probe/speak.swift <<'EOF'
+          import AVFoundation
+          import Foundation
+
+          // What an app gets: the voices, synthesis into buffers (no sound device needed) and speak().
+          final class Heard: NSObject, AVSpeechSynthesizerDelegate {
+              var started = false, finished = false, cancelled = false
+              func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) { started = true }
+              func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { finished = true }
+              func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { cancelled = true }
+          }
+
+          func wait(_ limit: Double, until done: () -> Bool) {
+              let end = Date().addingTimeInterval(limit)
+              while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+          }
+
+          func write(_ voice: AVSpeechSynthesisVoice?, _ name: String) {
+              let s = AVSpeechSynthesizer()
+              let u = AVSpeechUtterance(string: "hello from the probe")
+              u.voice = voice
+              var frames: UInt64 = 0, done = false
+              let began = Date()
+              s.write(u) { buffer in
+                  guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+                  if pcm.frameLength == 0 { done = true } else { frames += UInt64(pcm.frameLength) }
+              }
+              wait(90) { done }
+              print("write \(name): frames \(frames), ended \(done), \(Int(Date().timeIntervalSince(began))) s")
+          }
+
+          let voices = AVSpeechSynthesisVoice.speechVoices()
+          print("voices \(voices.count)")
+          for v in voices where v.language == "en-US" || v.identifier.lowercased().contains("siri") {
+              print("voice \(v.name) | \(v.language) | \(v.identifier) | quality \(v.quality.rawValue)")
+          }
+          write(AVSpeechSynthesisVoice(language: "en-US"), "default en-US")
+          if let siri = voices.first(where: { $0.identifier.lowercased().contains("siri") }) {
+              write(siri, "siri \(siri.identifier)")
+          } else {
+              print("write siri: no voice with siri in its identifier")
+          }
+          let heard = Heard()
+          let s = AVSpeechSynthesizer()
+          s.delegate = heard
+          let u = AVSpeechUtterance(string: "hello from the probe")
+          u.voice = AVSpeechSynthesisVoice(language: "en-US")
+          s.speak(u)
+          wait(90) { heard.finished || heard.cancelled }
+          print("speak: started \(heard.started), finished \(heard.finished), cancelled \(heard.cancelled)")
+          EOF
+          cat > pkg/probe/page.html <<'EOF'
+          <!doctype html><meta charset="utf-8"><title>speech</title><body>speech probe<script>
+          const say = (text) => fetch('/say?' + encodeURIComponent(text));
+          const s = window.speechSynthesis;
+          say('page: speechSynthesis ' + (s ? 'present' : 'absent'));
+          if (s) {
+            const list = () => s.getVoices();
+            let told = false;
+            const tell = (why) => { const v = list(); if (told || (!v.length && why !== 'late')) return; told = true;
+              say('page: getVoices after ' + why + ': ' + v.length + ' voices, en-US ' + v.filter(x => x.lang === 'en-US').map(x => x.name).slice(0, 6).join(',')); speak(); };
+            const speak = () => { const u = new SpeechSynthesisUtterance('hello from the probe');
+              u.onstart = () => say('page: speak started'); u.onend = () => say('page: speak ended');
+              u.onerror = (e) => say('page: speak error ' + e.error);
+              s.speak(u); say('page: speak called without a tap, speaking ' + s.speaking + ', pending ' + s.pending); };
+            s.onvoiceschanged = () => tell('voiceschanged');
+            tell('load'); setTimeout(() => tell('late'), 30000);
+            setTimeout(() => say('page: done'), 90000);
+          }
+          </script>
+          EOF
+          cat > pkg/probe/serve.py <<'EOF'
+          import http.server, sys, urllib.parse
+
+
+          class Handler(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  if self.path.startswith("/say?"):
+                      print(urllib.parse.unquote(self.path[5:]), flush=True)
+                      body = b"ok"
+                  else:
+                      body = open(sys.argv[1], "rb").read()
+                  self.send_response(200)
+                  self.send_header("Content-Type", "text/html")
+                  self.send_header("Content-Length", str(len(body)))
+                  self.end_headers()
+                  self.wfile.write(body)
+
+              def log_message(self, *args):
+                  pass
+
+
+          http.server.ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+          EOF
+          cat > pkg/probe/services.py <<'EOF'
+          import json, os, plistlib, subprocess, sys
+
+          root, listed = sys.argv[1], sys.argv[2]
+          labels = [line.split()[0] for line in open(listed) if line.startswith("com.")]
+          plists = {}
+          for folder in ("System/Library/LaunchDaemons", "System/Library/LaunchAgents"):
+              top = os.path.join(root, folder)
+              for name in os.listdir(top) if os.path.isdir(top) else []:
+                  try:
+                      with open(os.path.join(top, name), "rb") as handle:
+                          data = plistlib.load(handle)
+                  except Exception:
+                      continue
+                  plists[data.get("Label", name)] = (folder + "/" + name, data)
+          binaries = {}
+          for kind in ("Frameworks", "PrivateFrameworks"):
+              top = os.path.join(root, "System/Library", kind)
+              for name in os.listdir(top):
+                  path = os.path.join(top, name, name.rsplit(".", 1)[0])
+                  if name.endswith(".framework") and os.path.isfile(path):
+                      binaries[(kind, name[:-10])] = path
+          print("framework binaries on disk: %d public, %d private" % (
+              sum(k == "Frameworks" for k, _ in binaries), sum(k == "PrivateFrameworks" for k, _ in binaries)))
+          wanted = {}
+          for label in labels:
+              if label not in plists:
+                  print("LABEL %s | no launchd file in the runtime" % label)
+                  continue
+              path, data = plists[label]
+              names = sorted(data.get("MachServices", {})) + sorted(data.get("LaunchEvents", {}))
+              program = data.get("Program") or (data.get("ProgramArguments") or ["?"])[0]
+              print("LABEL %s | %s | %s | %s" % (label, path, program, " ".join(names)))
+              for one in data.get("MachServices", {}):
+                  wanted[one] = label
+          found = {one: [] for one in wanted}
+          for key, path in binaries.items():
+              with open(path, "rb") as handle:
+                  body = handle.read()
+              for one in wanted:
+                  if one.encode() + b"\0" in body:
+                      found[one].append(key)
+          # Which public frameworks link a private one that names the service.
+          links = {}
+          for (kind, name), path in binaries.items():
+              if kind != "Frameworks":
+                  continue
+              said = subprocess.run(["otool", "-L", path], capture_output=True, text=True).stdout
+              for line in said.split("\n")[1:]:
+                  if "/PrivateFrameworks/" in line:
+                      links.setdefault(line.split("/PrivateFrameworks/")[1].split(".framework")[0], []).append(name)
+          for one, keys in sorted(found.items()):
+              public = [n for k, n in keys if k == "Frameworks"]
+              private = ["%s(linked by %s)" % (n, ",".join(sorted(links.get(n, []))[:8]) or "no public one") for k, n in keys if k != "Frameworks"]
+              print("SERVICE %s of %s | public: %s | private: %s" % (one, wanted[one], " ".join(public) or "none", " ".join(private) or "none"))
+          EOF
+          cat > pkg/probe/target.sh <<'EOF'
+          set -uo pipefail
+          out=test-results; mkdir -p "$out"
+          udid="$(xcrun simctl list devices booted -j | jq -r '.devices[][] | .udid' | head -1)"
+          say() { echo "probe: $(date +%s) $*" | tee -a "$out/probe.txt"; }
+          runtime="$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+          bundle="$(xcrun simctl list runtimes -j | jq -r --arg r "$runtime" '.runtimes[] | select(.identifier == $r) | .bundlePath')"
+          say "macOS $(sw_vers -productVersion), runtime $runtime"
+          xcrun simctl spawn "$udid" launchctl print-disabled system > "$out/disabled.txt" 2>&1
+          say "written off in the phone: $(grep -cE '=> (true|disabled)' "$out/disabled.txt") labels; sirittsd: $(grep -i sirittsd "$out/disabled.txt" | tr -d '\t' | head -1)"
+          xcrun simctl spawn "$udid" launchctl list > "$out/jobs.txt" 2>&1
+          say "speech jobs running before the test: $(grep -iE 'tts|speech|synth' "$out/jobs.txt" | awk '{ print $3 ":" $1 }' | tr '\n' ' ')"
+          python3 probe/services.py "$bundle/Contents/Resources/RuntimeRoot" probe/quiet_services.txt > "$out/services.txt" 2>&1
+          say "services table: $(grep -c '^LABEL' "$out/services.txt") labels, $(grep -c '^SERVICE' "$out/services.txt") services"
+
+          t=$(date +%s)
+          if xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios27.0-simulator probe/speak.swift -o "$HOME/speak" > "$out/swiftc.txt" 2>&1; then
+            say "speech tool built in $(($(date +%s) - t)) s"
+            SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl spawn "$udid" "$HOME/speak" > "$out/speak.txt" 2>&1 &
+            runner=$!
+            for _ in $(seq 1 90); do kill -0 "$runner" 2>/dev/null || break; sleep 5; done
+            kill "$runner" 2>/dev/null && say "the speech tool did not end in 450 s"
+            grep -vE '^voice ' "$out/speak.txt" | head -20 | while read -r line; do say "app: $line"; done
+          else
+            say "the speech tool was not built: $(tail -3 "$out/swiftc.txt")"
+          fi
+          xcrun simctl spawn "$udid" launchctl list > "$out/jobs-after.txt" 2>&1
+          say "speech jobs running after it: $(grep -iE 'tts|speech|synth' "$out/jobs-after.txt" | awk '{ print $3 ":" $1 }' | tr '\n' ' ')"
+
+          python3 probe/serve.py probe/page.html > "$out/page.txt" 2>&1 &
+          server=$!
+          for _ in 1 2 3 4 5 6; do
+            xcrun simctl openurl "$udid" http://127.0.0.1:8765/ > "$out/openurl.txt" 2>&1
+            for _ in $(seq 1 20); do grep -q '^page:' "$out/page.txt" && break; sleep 5; done
+            grep -q '^page:' "$out/page.txt" && break
+          done
+          for _ in $(seq 1 40); do grep -q '^page: done' "$out/page.txt" && break; sleep 5; done
+          kill "$server" 2>/dev/null
+          sed -n 1,12p "$out/page.txt" | while read -r line; do say "$line"; done
+          EOF
+          printf '\nprobe-row:\n\t@bash probe/target.sh\n' >> pkg/Makefile
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r), arm ${{ matrix.arm }}" | tee "$OUT/phases.txt"
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          echo "PHASE fetch and unpack: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The machine and its screen
+        run: |
+          T=$SECONDS
+          RESULT_FILE="" bash ci/actions/capabilities/macos-vm/boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; exit 1; }
+          echo "PHASE boot of macOS and its screen: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The test, in the phone a row sets up
+        working-directory: pkg
+        run: |
+          code=0
+          ROW_TIMEOUT=60 bash ../ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh probe-row > "$OUT/row.txt" 2>&1 || code=$?
+          tail -40 "$OUT/row.txt" | cut -c1-250
+          cp -R test-results "$OUT/results" 2>/dev/null || true
+          echo "PHASE test: exit $code" | tee -a "$OUT/phases.txt"
+      - name: The result
+        if: always()
+        run: |
+          { echo "### $ARM"; echo '```'; cat "$OUT/phases.txt"; cut -c1-300 "$OUT/results/probe.txt" 2>/dev/null || true
+            grep -E '^SERVICE|^LABEL .*no launchd|^framework' "$OUT/results/services.txt" 2>/dev/null | cut -c1-400 || true
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+          grep -q 'app: write' "$OUT/results/probe.txt" 2>/dev/null ||
+            { echo "::error::no synthesis was tried, so this job measured nothing"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "speech-${{ matrix.arm }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
