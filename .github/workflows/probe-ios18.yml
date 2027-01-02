@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: f37eb27
+          ref: f37eb2742ff10a6560d427aa0bc8e7b914395c67
           persist-credentials: false
           path: ci
 
