@@ -1,0 +1,381 @@
+name: Probe, what only two Intel processors do in the arm64 machine
+# The 350 Safari tests of the pace run, in the arm64 machine with the counting monitor, on the two processors
+# that are 8 to 11 times slower there (Xeon 8370C and 8573C) and, as the control, two fast ones. Each records
+# what leaves translated code and how long that takes (the monitor's log), every counter KVM keeps for the
+# machine, KVM's exits by reason with their time, and the host's settings. A slow runner then reloads
+# kvm_intel with pause-loop exiting off and runs the same again.
+on:
+  push:
+    branches: [probe/slow-intel]
+permissions: {}
+env:
+  CI_REF: 47f193cfb956271edfc489dd33fd6f42e2ffaf0b
+  CELLAR_REF: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf
+  ROOTSTOCK_REF: 5078370405c78cb8b994d14d507a5378e6e9f34a
+defaults:
+  run:
+    shell: bash
+jobs:
+  monitor:
+    name: Rootstock's monitor with its counts
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: steelbrain/rootstock, ref: "${{ env.ROOTSTOCK_REF }}", persist-credentials: false }
+      - run: |
+          cargo build --profile dist -p monitor --target x86_64-unknown-none --features counts
+          cargo run -p run-vm --example flat target/x86_64-unknown-none/dist/monitor rootstock.bin
+          ls -l rootstock.bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: monitor-counts, path: rootstock.bin, retention-days: 7 }
+
+  row:
+    name: runner ${{ matrix.copy }}
+    needs: monitor
+    runs-on: ubuntu-26.04
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      max-parallel: 6 # other runs need the places
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    env:
+      NAME: runner ${{ matrix.copy }}
+      MAKE_TARGET: "test-web"
+      MAKE_ARGS: "BROWSER=safari SLOWDOWN=6"
+      SECOND: "false"
+      FIRST_MINUTES: "150"
+      MONITOR: "counts"
+      ROW_SAFARI: "true"
+      ROW_HUNG: "test-hung"
+      ROW_CACHE: "off"
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      # cellar's rows claim the label macos-15, and ci's table puts such a row in mac-15: the
+      # machine with macOS 15, which row-setup's own check proves in the guest.
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      ROW_LABEL: macos-15
+      ROW_VIRTUAL_MAC: mac-15
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "600"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "240"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+      REGEX: |
+        ^(Own records over IndexedDbBackend: p/\.cellar-state no report of the store tells of it|stored-bytes reports: EncryptedBackend over PartStoreBackend over a slow part store a move reports its source and its destination|IndexedDbBackend materialize \(Blob URL\) without files a handle is a Blob, and the notice is told once|StorageBackend conformance — a ForwardingBackend that adds nothing readRange reads from the start|Lifecycle record: a record that did not load is never saved over the next pass reads the record again, and a save after it that worked writes the record|part store moves, shared parts and generation tokens replacing an object removes its old parts with one deleteParts and reads none|eviction order model: InMemoryBackend seed 84|hidden record: PartStoreBackend over a slow part store deletePrefix of the empty prefix removes it with the rest, and a narrower prefix leaves it|the testing library agrees with package:test isNotNull of zero|conditions — EncryptedBackend over InMemory the etag changes with a metadata change|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes replaceMetadata replaces contentType \+ metadata and leaves bytes intact|Key namespace over IndexedDbBackend a key with a reserved segment p/x\.cellar_write\.1/r is refused by volumes\.at|old tab: store access of IndexedDbBackend a database without the 1\.0\.0 files store has no older layout|Cellar\.changes delete announces the key|conditions — IndexedDbBackend the etag changes with a content type change|encryption asked for: PartStoreBackend over MemoryPartStore between two buckets copy of a plain object lets the destination decide|the encryption layer: PartStoreBackend over MemoryPartStore no key that a cellar takes is one of its own records, and every such key is sealed|A name cellar adds later is hidden from the caller and kept InMemory a move keeps it|eviction order model: InMemoryBackend seed 52|StorageScope write \+ read writeStream then read returns concatenated bytes|StorageBackend conformance — PartStoreBackend on a capped fake of 409600 bytes a key is never both an object and a folder of objects copy accepts the key of a folder, and the key below an object, once the object is deleted|the cipher contract cipher 200: open refuses a nonce with a bit of any byte changed|Key namespace over PartStoreBackend over MemoryPartStore a key with a reserved segment p/x\.meta\.json is refused as the destination of a cross-bucket call|a sealed object moved by its store: PartStoreBackend over MemoryPartStore to a place with another wrapping key a copy to another place of the same key carries the sealed body, the ids of the keys different|Cellar\.dispose waits for a pass that runs 2 buckets, each in a pass that ends with the others: no call of a backend begins or ends after the dispose|Cellar open withBackends: an open that fails in the clear of a later bucket rethrows that error, leaves no runner behind and no backend of the caller disposed, and open can be called again|Cellar\.changes after a call that fails a copy that landed and whose age stamp is refused announces its key|the testing library agrees with package:test isEmpty of a map|sealed objects: IndexedDbBackend a cipher that was not given names its number|A store that holds an object and one below it, over InMemory write refuses a new key that would join the conflict|conditions — EncryptedBackend over InMemory without conditions the stack answers the capability it is expected to|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes concurrent and cancelled operations parallel writes to distinct keys all land intact|encryption asked for: InMemoryBackend between two buckets copyPrefix of a plain object lets the destination decide|Cellar\.changes moveBucket announces both buckets once, not once per key|seal format vector: suite 1, e 12, N 4096|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes missing key head returns null|encryption asked for: PartStoreBackend over MemoryPartStore what a refused transfer announces movePrefix that ends at its fifth object, since its wrapping keys have none, announces the four before it|part store moves, shared parts and generation tokens without holds, a sweep 25 hours after an unnamed generation's token removes its parts|sealed objects: PartStoreBackend over MemoryPartStore refusal: body cut to 4112, the first chunk edge|StorageBackend conformance — PartStoreBackend on a capped fake of 409600 bytes keys that differ only in letter case: Photos/x, photos/y, photos/X a copy beside Photos/y leaves Photos/x, photos/y, photos/X whole|ask: CellarEncryption\.cipher|StorageBackend conformance — PartStoreBackend on a capped fake of 409600 bytes a key is never both an object and a folder of objects writeStream an overwrite is never a conflict|walk over PartStoreBackend over MemoryPartStore each object of the hard cases is yielded once, and a prefix selects its keys|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes keys that differ only in letter case: aA, aa, AA a prefix lists only the keys of its own letter case, aA, aa, AA|frozen: what a sealed object is on disk — an IndexedDB row the record of the object of the vectors, byte for byte|a key of at most 320 characters on IndexedDbBackend a copy of 321 characters into another bucket is refused, and the source stays|Cellar keyPrefix tenant isolation keyPrefix applies inside every bucket|damaged record: PartStoreBackend over MemoryPartStore, conditions true RecordDamage\.partial: deletePrefix removes it with the others|sealed objects: PartStoreBackend over MemoryPartStore refusal: runs: a start of 0|the testing library agrees with package:test anything of a number|Key namespace over PartStoreBackend over MemoryPartStore a key with a reserved segment over one reserved key patchMetadata finds no object|StorageBackend conformance — IndexedDbBackend a key is never both an object and a folder of objects write names the nearest ancestor that is an object|the place of an error of a stream, over PartStoreBackend over MemoryPartStore: a bucket of mode none beside encryption: list|a move that rewrites metadata — InMemoryBackend a source that is not there is an ObjectNotFoundError, and nothing is rewritten|Lifecycle runner: enforceOnWrite evictTo 100: a walk only for a write over the limit, and the oldest go|an encrypted streamed write is one commit: PartStoreBackend over MemoryPartStore the names are the layer's own a caller cannot write cellar\.encryptionChunkSize, in any call|part store: the room of a seal entry a rewrite in place writes the longest entry in the least store, and the reserve stays free|same key at once: InMemoryBackend reads a read that has started never meets a missing chunk when a prefix that covers the key is deleted|validateKey rejects invalid keys "_starts_with_underscore" \(underscore start\)|StorageBackend conformance — IndexedDbBackend keys that differ only in letter case: aA, aa, AA deleting aa leaves its twins whole, aA, aa, AA|a rewrite of cellar's own names — InMemoryBackend a caller's metadata change afterwards carries the rewritten name and takes a new etag|a key of at most 320 characters on EncryptedBackend over InMemory a move of a prefix whose one destination is over the limit moves nothing|the cipher contract cipher 1: a key that is not 32 bytes and a nonce of another length are an ArgumentError|part store: a clear beside a write that is filling without holds, a write whose parts another instance sweeps by a clock a day ahead fails and stores nothing|same key at once: EncryptedBackend over IndexedDbBackend reads a read that has started finishes on the object it started on when the key is deleted|conditions — PartStoreBackend over MemoryPartStore the etag differs across a delete and a write of the same bytes|the cipher contract cipher 1: seal and open neither change nor keep a list they are given, and answer a list that shares no memory with an input or with another answer|Cellar\.storedBytes with a key prefix it counts the cellar's keys only|key locks of IndexedDbBackend key locks — IndexedDbBackend a release twice does nothing, and a dispose releases no hold|StorageBackend conformance — PartStoreBackend on a capped fake of 409600 bytes the mover capability replaces a destination, and its content type and metadata with it|damaged object under ChunkedBackendUpgrade, in the old layout, one store false kit: a damaged object is replaced by a writeStream with no condition|damaged record: PartStoreBackend over MemoryPartStore, conditions false RecordDamage\.whole: kit: a damaged object is removed by a delete|two instances of one old store, the memory store a drain of 1 that meets a key the other instance holds counts it in its notice|StorageBackend conformance — InMemoryBackend dispose every operation throws StateError afterwards|checksum over EncryptedBackend over IndexedDbBackend with verifyReads on an intact object reads as before|sealed objects: IndexedDbBackend refusal: the first field "10"|validateRecord a value that is not a map is a problem|checksum over PartStoreBackend over MemoryPartStore with the checksum on copy and move of an object with no metadata are verified|Key namespace over InMemory a key with a reserved segment p/x\.meta\.json is refused as the destination of copy and move|encryption types a wrapping key takes 32 bytes, and keeps a copy of them|two instances of one old store, IndexedDbBackend, one database a drain skips a key whose change lock another instance holds, and a sweep tries it again|same key at once: IndexedDbBackend deletes while a write is filling a delete that completes while a write fills leaves the write whole|Lifecycle Lifecycle\.cache factory hasRules false with no maxBytes / maxAge|StorageBackend conformance — EncryptedBackend over InMemory move through a scope to another key leaves the destination and no source|seal format refusal: the first field "02"|conditions — PartStoreBackend over MemoryPartStore the etag changes with the same bytes written again|checksum over IndexedDbBackend with the checksum on an empty object is verified|one key as source and destination: EncryptedBackend over InMemoryBackend a move of a missing key throws ObjectNotFoundError|Cellar\.changes write carries the resolved bucket and the caller key|hidden record: PartStoreBackend over MemoryPartStore deletePrefix of the empty prefix removes it with the rest, and a narrower prefix leaves it|EncryptedBackend move key-resolution matrix neither side resolves: throws, and nothing is moved|a sealed object moved by its store: InMemoryBackend a move by a mover that cannot rewrite a record, of a plain object that a sealed one replaces just before it, and another right after: it opens at its new place|the frozen table x\.META\.JSON is \[x\.!m!e!t!a\.!j!s!o!n\]|the cipher contract cipher 2: open refuses a ciphertext with a bit of any byte changed|the IndexedDB dump codec a tiny document is pinned as text|conditions — PartStoreBackend over MemoryPartStore the etag is there, and equal for two reads with nothing between|the testing library agrees with package:test greaterThanOrEqualTo at|StorageBackend conformance — InMemoryBackend a key is never both an object and a folder of objects write an overwrite is never a conflict|StorageBackend conformance — InMemoryBackend a damaged object is replaced by a writeStream with no condition|reserved metadata names the stored names the layer writes are the frozen strings|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes the mover capability keeps the time the object was written|A store that holds an object and one below it, over PartStoreBackend over MemoryPartStore write leaves the other object untouched|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes a key is never both an object and a folder of objects write an overwrite is never a conflict|sealed objects: InMemoryBackend refusal: runs: two equal salts|sealed objects: IndexedDbBackend refusal: the end mark of the N 4096 object|StorageBackend conformance — PartStoreBackend on a capped fake of 409600 bytes copy a missing source leaves the destination as it was|damaged object under ChunkedBackendUpgrade, in the old layout, one store false write leaves none of its old records, and head names the key before it|seal format a name that is not well-formed, or too long, has no associated data|ask: Cellar\.write\.bucket|the IndexedDB door names a key part the same on every compiler a whole number in an array key is named by its integer text|bytes that are a header alone stay an empty object in a store born at 1 after a copy, under cellar's name and no size|frozen: what a sealed object is on disk — a part store record the record of the object of the vectors, byte for byte|a cellar\. name of a later version in an encrypted object's record goes in a copy and a move to another bucket|the testing library the reports the same-key suite fails the checks of a backend that is wrong about one key at once|sealed objects: IndexedDbBackend refusal: runs: the end mark sealed under the key of run 0|the encryption mark through a clear delete: a clear whose mark write-back fails throws a WriteError|A store that holds an object and one below it, over Encrypted over InMemory copy replaces the object, and the other one is as it was|conditions — EncryptedBackend over IndexedDbBackend the stack answers the capability it is expected to|seal format a frame exists for exactly the lengths a sealed body has|Own records over EncryptedBackend over PartStoreBackend: p/\.cellar-later no report of the store tells of it|seal format refusal: one byte added, the length unchanged|state record: PartStoreBackend over MemoryPartStore a bucket that clears on open loads and saves nothing, and one with neither order nor enforceOnWrite never touches the key|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes listPage an entry agrees with head for the same object|encryption asked for: InMemoryBackend what a refused transfer announces moveBucket that ends at its fifth object, since its wrapping keys have none, announces the four before it|IndexedDbBackend failed writes a failure outside a write transaction is typed a prefixed scope names the caller's key when materialize finds nothing|key locks — MemoryKeyLocks a release twice does nothing, and a dispose releases no hold|capability law over PartStoreBackend over a store that checks no conditions verifier|stored-bytes reports: InMemoryBackend a failed write reports nothing|sealed objects: PartStoreBackend over MemoryPartStore refusal: header: a flag set|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes a key is never both an object and a folder of objects write refuses a key below an object, naming both|same key at once: EncryptedBackend over IndexedDbBackend a range read of a plaintext object, one that ends where a chunk does, whose key is overwritten while it reads gives one whole range|damaged record: PartStoreBackend over MemoryPartStore, conditions false RecordDamage\.whole: clear removes it with the others|maxAge: the claim and its observations a clock left forward across two opens is believed|capability law over EncryptedBackend over InMemory storedBytes|ask: CellarEncryption\.withKey\.wrappingKeyBytes|A name cellar adds later is hidden from the caller and kept Encrypted over PartStoreBackend a stamp keeps it|sealed objects: InMemoryBackend refusal: runs: a start of 0|sealed objects: InMemoryBackend refusal: the first field "02"|the notice about storage the system may delete, at open an answer that comes during the dispose is told, and a dispose ends the wait of the open|the frozen table a!b is \[a!_21b\]|an encrypted streamed write is one commit: PartStoreBackend over MemoryPartStore a write with a condition is checked once, on the one commit|fake time driver a root-queue continuation runs before a timer due at the same fake moment|the encryption layer: InMemoryBackend a sealed object that replaces a plain one under a read is opened, never handed out as it is stored|Cellar\.changes copy announces the target only|StorageBackend conformance — PartStoreBackend on a capped fake of 409600 bytes a key is never both an object and a folder of objects write accepts siblings|the record says whether an object is encrypted a record that says encrypted over bytes without the header is CorruptedObjectError, by read, readStream and readRange|StorageBackend conformance — InMemoryBackend missing key delete of a missing key is a no-op|sealed objects: PartStoreBackend over MemoryPartStore a ranged read of a whole body refuses what the stream of it refuses|the byte layout codec a value too wide for its field is refused|StorageBackend conformance — InMemoryBackend replaceMetadata a missing key throws ObjectNotFoundError and creates nothing|Key namespace over IndexedDbBackend a key with a reserved segment over one reserved key copy to refuses the key|sealed objects: PartStoreBackend over MemoryPartStore a streamed read never goes on with another version|StorageBackend conformance — a ForwardingBackend that adds nothing replaceMetadata a missing key throws ObjectNotFoundError and creates nothing|Cellar\.dispose while open runs a held call ends the open at once, and no timer is made|validatePrefix accepts empty \(list-everything\)|Key namespace over Encrypted over InMemory a key with a reserved segment p/x\.meta\.json is refused by volumes\.at|Key namespace over InMemory a key with a reserved segment d\.meta\.json/y is refused by volumes\.at|Caller metadata over every stack an object that is not encrypted says so InMemory|eviction order model: PartStoreBackend over MemoryPartStore seed 30|Caller metadata over every stack Encrypted over InMemory patchMetadata changes metadata only|a key of at most 320 characters on ChunkedBackendUpgrade over InMemory a copy of a prefix whose one destination is over the limit moves nothing|StorageBackend conformance — a ForwardingBackend that adds nothing list and deletePrefix deletePrefix removes the whole subtree, nothing else|a cellar without encryption over encrypted objects a write over the key and a delete work|Lifecycle callbacks canEvict hears the bucket and the reason, as onEvicted does|the owing instance merges into the mark it finds delete: a field the other writer’s mark holds is kept with the owing instance’s|StorageBackend conformance — IndexedDbBackend a key is never both an object and a folder of objects copy an overwrite is never a conflict|ask: Cellar\.write\.metadata|a key of at most 320 characters on IndexedDbBackend a move of 321 characters into another bucket is refused, and the source stays|Key namespace over Encrypted over InMemory a key with a reserved segment p/x\.cellar_write\.1/r is a key with no object for replaceMetadata and patchMetadata|StorageBackend conformance — EncryptedBackend over InMemory the mover capability gives a destination with metadata the none of a source with none|StorageBackend conformance — EncryptedBackend over InMemory keys that differ only in letter case: Photos/x, photos/y, photos/X deletePrefix of photos/ removes photos/y, photos/X and nothing else, Photos/x, photos/y, photos/X|StorageBackend conformance — a ForwardingBackend that adds nothing readRange reads the tail|seal format vector: suite 1, e 12, N 1|StorageBackend conformance — InMemoryBackend a damaged object is no source of a copy or a move, which fail and change nothing|the testing library the collector a future expected to fail but held by a later failure is not left unhandled|a copy a crash left, memory, with conditions a crash before every change of the upgrade, in one store: the good bytes stay until a checked copy stands|the testing library agrees with package:test having a feature that differs|a later minor on part_store plain seed 2|eviction order model: PartStoreBackend over MemoryPartStore seed 50|a streamed write that commits while the drain checks its copy the documented limit, over a store in memory without conditions, beforeTheUndo: a second instance moves the key and it holds nothing|part store ranges a store that answers the whole part is a CorruptedObjectError|hostile record: IndexedDbBackend a write leaves no field of the record it replaces|Lifecycle pass: outcomes, callbacks and the dispose a saved record of a higher version is left as it is by the load, a pass and the dispose|Cellar storedBytes with a prefix over an unencrypted, unchunked bucket it is the sum of the plain sizes of list\(prefix\)|a sealed object moved by its store: IndexedDbBackend a metadata change carries the first 1,024 bytes of the hints|conditions — InMemoryBackend the etag is equal between head and the entry list returns|ask: Cellar\.withBackends\.keyPrefix|encryption asked for: InMemoryBackend a write with encrypt: true and no encryption layer write stores nothing at a key that is free|StorageBackend conformance — IndexedDbBackend copy copies bytes \+ metadata; the source survives|StorageScope copy \+ move move of a missing key onto itself throws ObjectNotFoundError|Lifecycle age and a clock that moves a clock set ten years forward, three passes that are not the timer pass within a second, then the clock back: nothing under maxAge is gone|StorageBackend conformance — a ForwardingBackend that adds nothing names a file system treats specially: a segment of 300 characters a prefix lists its keys once, and no other, a segment of 300 characters|same key at once: PartStoreBackend over MemoryPartStore reads a read that has started never meets a missing chunk when a prefix that covers the key is deleted|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes raw string-prefix contract slash-terminated prefix scopes to the pseudo-directory|the encryption layer: PartStoreBackend over MemoryPartStore a move by its store alone keeps the names of a later version, as a metadata change does, and a copy of an encrypted object drops them|encryption asked for: IndexedDbBackend with the layer, every write, copy and move with encrypt: true is stored encrypted|Cellar cross-bucket operations move with toBucket to another key of the bucket moves|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes round-trip a stream that fills one buffer again for each chunk stores the bytes each chunk had|Cellar bucket routing write with bucket goes to that bucket|copyPrefix and movePrefix onto an overlapping prefix — IndexedDbBackend movePrefix\("a/b/", "a/"\) is refused and changes nothing|PartStoreBackend overwrite removes the replaced generation's parts and delete removes all of them|CellarChange\.touches KeyChanged matches its exact key in its bucket|StorageBackend conformance — EncryptedBackend over InMemory keys that differ only in letter case: aA, aa, AA a prefix lists only the keys of its own letter case, aA, aa, AA|eviction order model: InMemoryBackend seed 54|same key at once: EncryptedBackend over PartStoreBackend over MemoryPartStore deletes while a write is filling a delete that completes while a write fills leaves the write whole|web: a database whose upgrade ran empty is repaired a repair while a tab of the same build is open and idle: the tab works after it|encryption asked for: InMemoryBackend what a refused transfer announces movePrefix that ends at its fifth object, since its wrapping keys have none, announces the four before it|sealed objects: IndexedDbBackend refusal: grant: one bit of its tag changed|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes listPage an empty bucket gives no entries and no cursor|the place of an error of a stream, over PartStoreBackend over MemoryPartStore: a key prefix: move to another bucket|seal format refusal: grant: layout 2 with a wrong length|eviction order model: InMemoryBackend seed 96|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes names a file system treats specially: a segment of 300 characters a prefix lists its keys once, and no other, a segment of 300 characters|seal format the self-test refuses a cipher that ignores the associated data|the testing library agrees with package:test having on another type|Cellar\.dispose waits for a pass that runs 3 buckets, each in a pass that ends before the next one: no call of a backend begins or ends after the dispose|copyPrefix and movePrefix onto an overlapping prefix — EncryptedBackend over IndexedDbBackend copyPrefix\("", "a/"\) is refused and changes nothing|walk over InMemoryBackend Cellar\.list and listKeys sort by UTF-16 code unit with a key outside the basic plane|stored-bytes reports: a StorageScope with a key prefix over InMemoryBackend a wrapper that does not know the capability offers none|a streamed write that commits while the drain checks its copy over the part store, afterTheCopy: the written object stays whole|the total encoding a key of one segment gives the name of that segment|the place of an error of a stream, over PartStoreBackend over MemoryPartStore: a key prefix: moveBucket|encryption asked for: InMemoryBackend what a refused transfer announces moveBucket that is refused at its first object, since its wrapping keys have none, announces nothing|IndexedDbBackend failed writes durability reaches the browser relaxed opens write transactions as relaxed|a part-store record that a newer build wrote is kept by a lifecycle pass, which reports it once and goes on|ObjectInfo metadata defaults to empty map|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes the mover capability replaces a destination, and its content type and metadata with it|EncryptedBackend reads see one object an empty object reads as no bytes|a rewrite of cellar's own names — PartStoreBackend over MemoryPartStore a caller's metadata change afterwards carries the rewritten name and takes a new etag|Key namespace over Encrypted over InMemory a key with a reserved segment x\.cellar_tombstone\. is a key with no object for replaceMetadata and patchMetadata|Key namespace over Encrypted over PartStoreBackend a key with a reserved segment over one reserved key readStream finds no object|a sealed object moved by its store: InMemoryBackend to a place with another wrapping key a copy seals the content anew, the ids of the keys different: the source's key gives nothing of it|a move that rewrites metadata — PartStoreBackend over MemoryPartStore a rewrite that throws leaves both keys as they were, and the move then succeeds|StorageBackend conformance — EncryptedBackend over InMemory concurrent and cancelled operations parallel writes to distinct keys all land intact|stored-bytes reports: EncryptedBackend over InMemoryBackend a failed write reports nothing|StorageBackend conformance — a ForwardingBackend that adds nothing missing key readRange throws ObjectNotFoundError|Own records over EncryptedBackend over PartStoreBackend: p/\.cellar-state no report of the store tells of it|A store that holds an object and one below it, over InMemory copy accepts a key beside them|state record: IndexedDbBackend after a restart storedBytes counts once and is then known|EncryptedBackend a listing keeps an object whose header cannot be read \(0 bytes\), with a null info, and the others whole|the cipher contract cipher 200: importKey copies the bytes it is given|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes failed writeStream leaves no readable object on a failed first write|stored-bytes reports: InMemoryBackend a move reports its source and its destination|hidden record: EncryptedBackend over InMemoryBackend no caller can read, write, copy, move, list or delete its key|StorageBackend conformance — InMemoryBackend a key is never both an object and a folder of objects writeStream names the nearest ancestor that is an object|the notice about a maxAge that cannot be applied, at open a part store without conditions: one notice that names the bucket and the rule|same key at once: IndexedDbBackend reads a read that has started finishes on the object it started on when the key is overwritten|Each layer keeps only its own names in a metadata map totalSize is the caller's on the engine and under encryption|conditions — EncryptedBackend over InMemory copy and move with ifAbsent refuse an existing destination and leave both objects|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes a key is never both an object and a folder of objects writeStream accepts the key of a folder, and the key below an object, once the object is deleted|ask: Lifecycle\.cache\.maxAge|Key namespace over PartStoreBackend over MemoryPartStore a key with a reserved segment d\.meta\.json/y is refused by volumes\.at|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes listPage the walk is the same with information and without it|stored-bytes reports: PartStoreBackend over MemoryPartStore with a checksum a move reports its source and its destination|validateRecord a required field that is absent is a problem|encryption asked for: PartStoreBackend over MemoryPartStore between two buckets copy of an encrypted object into a bucket with no layer is refused, and the source stays whole|the cipher contract cipher 200: open refuses associated data that was changed, cut, made longer or left out|StorageBackend conformance — IndexedDbBackend raw string-prefix contract slash-terminated prefix scopes to the pseudo-directory|one key as source and destination: InMemoryBackend a copy is a new object of the same bytes and metadata, with a new etag and no age stamp; a sealed object keeps its own, and its time, where the store can change its record alone|Key namespace over PartStoreBackend over MemoryPartStore a key with a reserved segment x\.cellar_write\. is refused by write and writeStream|unknown record shapes are noticed once, never listed and never deleted|conditions — IndexedDbBackend the etag changes with other bytes|a move that rewrites metadata — InMemoryBackend a plain move keeps the metadata as it is|same key at once: EncryptedBackend over InMemory writes a streamed write that commits last wins whole over a buffered one|part store: a rewrite of metadata beside another change a rewrite of cellar's names that landed and threw PreconditionFailedError returns|Cellar CapabilityMissingError is a mistake of the calling code under a keyPrefix it names the key the caller used|an encrypted streamed write is one commit: InMemoryBackend a stored size shorter than its own framing is a CorruptedObjectError for head \(32 bytes\)|the frozen table Photos/x is \[!photos, x\]|damaged 1\.0\.0 object, a plain record with a time that no DateTime holds: delete removes it and its rows|a key of at most 320 characters on ChunkedBackendUpgrade over InMemory a copy onto a key of 321 characters is refused and the source stays|Cellar checksums over IndexedDB a bucket that asked for nothing checks nothing|StorageBackend conformance — EncryptedBackend over InMemory a key is never both an object and a folder of objects writeStream accepts siblings|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes a key is never both an object and a folder of objects writeStream refuses a key below an object, naming both|an encrypted streamed write is one commit: IndexedDbBackend a stored size shorter than its own framing a page with information keeps it with a null info and walks on \(0 bytes\)|stored total model: InMemoryBackend, maxTouched 1024 seed 4|Own records over IndexedDbBackend: p/\.cellar-state-encrypted no listing shows it|ask: Cellar\.head\.bucket|encryption asked for: IndexedDbBackend between two buckets move of an encrypted object to a key with no encryption key is refused, and the source stays whole|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes a key is never both an object and a folder of objects a refused write leaves the objects as they were|The mover is offered by the encryption layer exactly when the store below offers one|Key namespace over IndexedDbBackend a key with a reserved segment x\.cellar_write\. is refused by write and writeStream|conditions — EncryptedBackend over InMemory ifMatch on write fails on an older etag and on a made-up one|sealed objects: IndexedDbBackend refusal: runs: equal starts|sealed objects: InMemoryBackend one grant key and one chunk key are imported for each object, written and read|materialize of an unencrypted object, over a store with no etags: one that changes at every handle is a ReadError, and no handle stays|sealed objects: InMemoryBackend a range reads its chunks in one read, and opens a grant once|StorageBackend conformance — PartStoreBackend on a capped fake of 409600 bytes list and deletePrefix list returns exactly the objects under a prefix|IndexedDbBackend stamps cellar's own names an object of the 1\.0\.0 layout keeps its etag|EncryptedBackend crash-window geometry \(streamed write, sidecar patch lost\) read returns the full plaintext|Key namespace over InMemory a key with a reserved segment over one reserved key replaceMetadata finds no object|Own records over IndexedDbBackend: p/\.cellar-later clearBucket removes it|StorageBackend conformance — InMemoryBackend a key is never both an object and a folder of objects copy refuses a key below an object, naming both|StorageBackend conformance — EncryptedBackend over InMemory round-trip write then read returns the same bytes|sealed objects: InMemoryBackend refusal: runs: a count of 0|StorageBackend conformance — PartStoreBackend on a capped fake of 1048576 bytes a damaged object keeps its entry in a listing, with no info, beside the others|a cellar without encryption over encrypted objects a mark that is from a newer major version does not fail the open|an encrypted streamed write is one commit: PartStoreBackend over MemoryPartStore nothing of a streamed write lands after it returned|the encryption layer: InMemoryBackend a source that changes under a copy is copied as one version|same key at once: EncryptedBackend over PartStoreBackend over MemoryPartStore a range read of a plaintext object whose key is overwritten while it reads gives one whole range|checksum over EncryptedBackend over PartStoreBackend over MemoryPartStore with no checksum asked for an object with metadata is noChecksum|old tab: store access of IndexedDbBackend owners, the one change, and a disposed backend a waiting call ends at dispose, while the older tab still holds|old tab: store access of IndexedDbBackend owners, the one change, and a disposed backend dispose while pending, then the older tab closes: upgraded, let go|a committed store of sealed objects — webSealed, as the generator dumps it an object moves, a run table with it, and reads the same|eviction order model: PartStoreBackend over MemoryPartStore seed 73|checksum over IndexedDbBackend a store reopened with the other setting: a copy of the same bytes with no checksum over an object that has one is whole, and a later one with a checksum is checked|the cipher contract a broken cipher \(ignores the associated data\) fails its checks by name|a later minor on encryption encrypted seed 1|two writers: IndexedDbBackend seed 4: countBytes equals a fresh walk, and is known after a quiet walk|the place of an error of a stream, over IndexedDbBackend: the facade: move to another bucket|Volumes on IndexedDB the sweep of tombstones removes a delete's at once, and a copy's when no instance holds its lock, however old its tombstone|moveBucket over a bucket of several pages — IndexedDbBackend without a key prefix|Own records over EncryptedBackend over IndexedDbBackend: p/\.cellar-state-encrypted moveBucket passes by it|stored total model: EncryptedBackend over PartStoreBackend over MemoryPartStore with a checksum, maxTouched 1024, enforceOnWrite seed 1|StorageBackend conformance — IndexedDbBackend listPage with information, each entry is what head answers|sealed objects: PartStoreBackend over MemoryPartStore ranges at once open one grant|a move on IndexedDbBackend keeps the written time, metadata and content type|a delete across the old layout and the current one second instance: a move that commits after the delete looked is removed|old tab: store access of IndexedDbBackend ready old tab: Cellar dispose while held is prompt, and nothing holds the database|a committed store of sealed objects — webSealed, as the generator dumps it holds the objects of the plan and no other|web: a database whose upgrade ran empty is repaired a repair that waits for another tab says so, in its own words, and goes on when that tab lets go|sealed objects: IndexedDbBackend ranges at once open one grant|StorageBackend conformance — PartStoreBackend on a capped fake of 1024 bytes move through a scope onto its own key leaves the object whole|the work of a disposed IndexedDbBackend a dispose while the opening sweep reads the deleted volumes: no error that nobody hears, no wait, and the volume stays for the next sweep|the place of an error of a stream, over IndexedDbBackend: the facade: copyPrefix to another bucket|checksum over EncryptedBackend over IndexedDbBackend a store reopened with the other setting: a move of the same bytes with no checksum over an object that has one is whole, and a later one with a checksum is checked|the round trip over generated keys keyOf takes pathOf back to the key, over ASCII and all of Unicode|Volumes on IndexedDB a copy in flight whose tombstone was removed fails with a WriteError for the destination key and leaves no record|encryption asked for: IndexedDbBackend between two buckets movePrefix of a plain object lets the destination decide|replaced while it is judged, over a store with no etags: walk|eviction order model: PartStoreBackend over MemoryPartStore seed 94|the place of an error of a stream, over PartStoreBackend over MemoryPartStore: the upgrade of a chunk store: a pass|the place of an error of a stream, over IndexedDbBackend: a bucket of mode none beside encryption: shrinkTo|stored total model: PartStoreBackend over MemoryPartStore, maxTouched 1024, enforceOnWrite seed 2|eviction order model: PartStoreBackend over MemoryPartStore seed 14|a committed store of sealed objects — webSealed of v2\.0\.0-dev\.0 an object moves, a run table with it, and reads the same|Own records over IndexedDbBackend: p/\.cellar-state moveBucket passes by it|IndexedDB row: partSize and lease a row whose lease differs from its generation is corrupted|IndexedDbBackend commit proof a copy whose first part is gone before the commit fails, and the key keeps its object|Volumes on IndexedDB the folder form, beside an open engine law 8: moveBucket carries a folder volume and deletePrefix leaves it alone, while clearBucket removes it|stored total model: EncryptedBackend over PartStoreBackend over MemoryPartStore with a checksum, maxTouched 4, enforceOnWrite seed 5|a committed store of sealed objects — webSealed, as the generator dumps it none of them opens under another bucket name|Own records over EncryptedBackend over IndexedDbBackend: p/\.cellar-state-encrypted movePrefix passes by it|broken fakes: the kit catches each promise it names flipsBytes fails its checks by name|checksum over IndexedDbBackend a store reopened with the other setting: a writeStream of the same bytes with no checksum over an object that has one is whole, and a later one with a checksum is checked|wall 15: every registered reader layout beside the current one a store holding objects in every reader space and the current one opens, drains and passes the contract|stored total model: EncryptedBackend over PartStoreBackend over MemoryPartStore, maxTouched 4, enforceOnWrite seed 1|an encrypted streamed write is one commit: IndexedDbBackend a stored length that ends inside its last unit every plaintext size from 0 to 3 chunks and 2 bytes is derived exactly, on both links|a committed store of sealed objects — webSealed, as the generator dumps it sealed/chunk answers its facts, and its record names the seal|stored total model: PartStoreBackend over MemoryPartStore with a checksum, maxTouched 4 seed 3|an old record that cannot be parsed metadata that is no text: the objects after it move, and a notice names it)$
+    steps:
+      - name: Is this a processor we need
+        env:
+          COPY: ${{ matrix.copy }}
+        run: |
+          model="$(lscpu | sed -n 's/^Model name: *//p')"
+          needed=false slow=false
+          case "$model" in
+            *8370C* | *8573C*) needed=true slow=true ;;
+            *9V45* | *6975P*) [ "$COPY" -le 4 ] && needed=true ;;
+          esac
+          { echo "NEEDED=$needed"; echo "SLOW=$slow"; } >> "$GITHUB_ENV"
+          echo "- $model: needed $needed, slow $slow" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Clock and folders
+        if: env.NEEDED == 'true'
+        run: |
+          echo "BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"
+            echo "MACOS_VM_TRANSLATED=$RUNNER_TEMP/macos-vm-translated-code"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.NEEDED == 'true'
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.NEEDED == 'true'
+        with: { repository: whuppi/cellar, ref: "${{ env.CELLAR_REF }}", path: pkg, submodules: recursive, fetch-depth: "0", persist-credentials: false }
+      - if: env.NEEDED == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: monitor-counts, path: "${{ runner.temp }}/counts" }
+      - name: The measuring scripts
+        if: env.NEEDED == 'true'
+        run: |
+          cat > "$P/stamp.py" <<'EOF'
+          import sys, time
+          with open(sys.argv[1], "a") as out:
+              for line in sys.stdin.buffer:
+                  text = line.decode("utf-8", "replace")
+                  out.write("%.1f %s" % (time.time(), text))
+                  out.flush()
+                  sys.stdout.write(text)
+                  sys.stdout.flush()
+          EOF
+          cat > "$P/host.py" <<'EOF'
+          # One line of JSON every 5 s: totals since boot, so any two lines give a span.
+          import glob, json, os, sys, time
+          state, out = sys.argv[1], sys.argv[2]
+
+          def read(path):
+              try:
+                  with open(path) as handle:
+                      return handle.read()
+              except OSError:
+                  return ""
+
+          def task(path):
+              text = read(path + "/stat")
+              if not text:
+                  return None
+              name = text[text.index("(") + 1:text.rindex(")")]
+              rest = text[text.rindex(")") + 2:].split()
+              # user, system and guest ticks; guest time is inside user time.
+              return name, int(rest[11]), int(rest[12]), int(rest[40])
+
+          while True:
+              row = {"t": time.time()}
+              row["stat"] = [int(x) for x in read("/proc/stat").split("\n")[0].split()[1:]]
+              qemu = read(state + "/pid").strip()
+              threads, others = {}, {}
+              for process in glob.glob("/proc/[0-9]*"):
+                  pid = process[6:]
+                  if pid == qemu:
+                      for one in glob.glob(process + "/task/*"):
+                          got = task(one)
+                          if got:
+                              threads[one.rsplit("/", 1)[1]] = got
+                  else:
+                      got = task(process)
+                      if got:
+                          sums = others.setdefault(got[0].split("/")[0], [0, 0])
+                          sums[0] += got[1]
+                          sums[1] += got[2]
+              row["qemu"] = threads
+              row["others"] = {k: v for k, v in others.items() if v[0] + v[1] > 100}
+              for what in ("cpu", "io", "memory"):
+                  row["psi_" + what] = read("/proc/pressure/" + what).strip()
+              row["disks"] = [l.split()[2:] for l in read("/proc/diskstats").split("\n")
+                              if len(l.split()) > 12 and l.split()[2].startswith(("sd", "nvme", "loop", "zram"))
+                              and int(l.split()[5]) + int(l.split()[9]) > 0]
+              row["mem"] = {l.split(":")[0]: int(l.split()[1]) for l in read("/proc/meminfo").split("\n")
+                            if l.startswith(("MemAvailable", "SwapTotal", "SwapFree", "AnonHugePages", "ShmemHugePages"))}
+              kvm = {}
+              for f in glob.glob("/sys/kernel/debug/kvm/%s-*/*" % qemu):
+                  value = read(f).strip()
+                  if value.isdigit():
+                      name = f.rsplit("/", 1)[1]
+                      kvm[name] = kvm.get(name, 0) + int(value)
+              row["kvm"] = kvm
+              try:
+                  row["qemu_log"] = os.path.getsize(state + "/qemu.log")
+              except OSError:
+                  row["qemu_log"] = 0
+              with open(out, "a") as handle:
+                  handle.write(json.dumps(row) + "\n")
+              time.sleep(5)
+          EOF
+          # Runs in the guest, on one connection, until the machine ends.
+          cat > "$P/guest.sh" <<'EOF'
+          while :; do
+            echo "AT $(date +%s)"
+            sysctl -n vm.loadavg vm.swapusage
+            vm_stat | awk '/Pages free|Pages occupied by compressor|Swapins|Swapouts/'
+            ps -Ao pcpu,rss,time,comm -r | sed -n 2,9p
+            ps -Ao pcpu,args -r | grep -E 'dartaotruntime|dart2js|dart compile|frontend_server|dart:test|dart test|Safari|WebContent|safaridriver' | grep -v grep | cut -c1-200 | sed -n 1,8p
+            for f in /Users/runner/work/*/test-results/*.json; do
+              [ -f "$f" ] && echo "JSON ${f##*/} $(grep -c '"type":"testDone"' "$f") loaded $(grep -c '"type":"group"' "$f")"
+            done
+            sleep 10
+          done
+          EOF
+          cat > "$P/watch.sh" <<'EOF'
+          export vm="$MACOS_VM_DIR"
+          source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+          while :; do
+            if [ -s "$vm/id_ed25519" ] && [ -s "$vm/known_hosts" ]; then
+              vm_ssh 'bash -s' < "$P/guest.sh" >> "$OUT/guest-$1.txt" 2>> "$OUT/watch.log"
+            fi
+            sleep 15
+          done
+          EOF
+          # 30 s of the host's profile every 10 minutes: where its time goes by thread and library,
+          # and KVM's exits by reason with their time.
+          cat > "$P/perf.sh" <<'EOF'
+          n=0
+          while sleep 60; do
+            n=$((n+1)); at="$(date +%s)"; pid="$(cat "$MACOS_VM_DIR/pid" 2>/dev/null)" || continue
+            sudo perf record -q -a -F 99 -o /tmp/perf.data -- sleep 10 2>/dev/null
+            { echo "== $at sample $n"; sudo perf report -i /tmp/perf.data --sort comm,dso --percent-limit 1 2>/dev/null | grep -v '^#' | sed -n 1,40p; } >> "$OUT/perf-$1.txt"
+            sudo perf kvm stat record -o /tmp/kvm.data -p "$pid" -- sleep 10 > /dev/null 2>&1
+            { echo "== $at kvm $n"; sudo perf kvm stat report -i /tmp/kvm.data 2>&1 | sed -n 1,30p; } >> "$OUT/perf-$1.txt"
+          done
+          EOF
+          cat > "$P/fsync.py" <<'EOF'
+          # 200 writes of 4 KB, each made durable: the plain fsync, and on macOS the full one too.
+          import fcntl, os, sys, time
+          path = os.path.join(sys.argv[1], "fsync.probe")
+          for name in ("fsync", "F_FULLFSYNC"):
+              if name == "F_FULLFSYNC" and sys.platform != "darwin":
+                  continue
+              fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+              start = time.time()
+              for _ in range(200):
+                  os.write(fd, b"x" * 4096)
+                  if name == "fsync":
+                      os.fsync(fd)
+                  else:
+                      fcntl.fcntl(fd, 51)
+              print("%s: %.2f ms each" % (name, (time.time() - start) * 5))
+              os.close(fd)
+              os.unlink(path)
+          EOF
+      - name: Host, system and emulator
+        if: env.NEEDED == 'true'
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          { echo "host: kernel $(uname -r), $(nproc) processors, $(free -m | awk '/^Mem/ { print $2 }') MiB, $(lscpu | sed -n 's/^Model name: *//p')"
+            lscpu | grep -E 'Thread|Core|Socket|Hypervisor'; } | tee "$OUT/phases.txt"
+          { echo "== settings"
+            for f in /sys/module/kvm/parameters/* /sys/module/kvm_intel/parameters/* /sys/module/kvm_amd/parameters/*; do
+              [ -r "$f" ] && echo "${f#/sys/module/}=$(cat "$f" 2> /dev/null)"
+            done
+            grep -m1 '^vmx flags' /proc/cpuinfo
+            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||'
+            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 30
+          } > "$OUT/host-settings.txt"
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          if [ "$MONITOR" = counts ]; then
+            rm -f "$V/image/rootstock.bin"; cp "$RUNNER_TEMP/counts/rootstock.bin" "$V/image/rootstock.bin"
+          fi
+          sha256sum "$V/image/rootstock.bin" | tee -a "$OUT/phases.txt"
+          echo "PHASE host, fetch and unpack: $((SECONDS-T)) s" | tee -a "$OUT/phases.txt"
+          bash ../../../tool/ci/apt_install.sh "linux-tools-$(uname -r)" linux-tools-common ||
+            echo "NOT MEASURED: perf could not be installed" | tee -a "$OUT/phases.txt"
+          python3 -I "$P/fsync.py" "$V" | sed 's/^/host volume (btrfs, zstd) /' | tee -a "$OUT/phases.txt"
+          python3 -I "$P/fsync.py" "$RUNNER_TEMP" | sed 's/^/host disk /' | tee -a "$OUT/phases.txt"
+          # The pass: boot, fsync, row, shut down.
+          cat > "$P/pass.sh" <<'EOF'
+          set -uo pipefail
+          n="$1"; minutes="$2"
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          say() { echo "$*" | tee -a "$OUT/phases.txt"; }
+          export vm="$MACOS_VM_DIR"
+          # A key the row does not have is unset, never empty.
+          [ -n "${ROW_SAFARI:-}" ] || unset ROW_SAFARI
+          [ -n "${ROW_HUNG:-}" ] || unset ROW_HUNG
+          mkdir -p "$vm"
+          say "== pass $n"
+          sudo nohup python3 -I "$P/host.py" "$vm" "$OUT/host-$n.jsonl" > /dev/null 2>&1 < /dev/null &
+          nohup bash "$P/perf.sh" "$n" > /dev/null 2>&1 < /dev/null & perfs=$!
+          T=$SECONDS
+          RESULT_FILE="" bash "$C/boot_macos_vm.sh" 2>&1 | python3 -I -u "$P/stamp.py" "$OUT/boot-$n.txt" || { say "BOOT FAILED"; exit 1; }
+          say "PHASE $n boot: $((SECONDS-T)) s"
+          source "$C/macos_vm_lib.sh"
+          vm_ssh 'sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; cat > /tmp/fsync.py; python3 -I /tmp/fsync.py /tmp' < "$P/fsync.py" 2>&1 |
+            sed "s/^/guest $n: /" | tee -a "$OUT/phases.txt"
+          nohup bash "$P/watch.sh" "$n" > /dev/null 2>&1 < /dev/null & watch=$!
+          T=$SECONDS
+          code=0
+          ( cd "$GITHUB_WORKSPACE/pkg"
+            if [ "${ROW_SAFARI:-}" = true ]; then
+              # cellar allows 4 minutes to load the suite, and the machine needs more (318 s in
+              # an earlier run): the only word the probe adds to the row's make.
+              printf '%s' "$REGEX" > pace-regex
+              printf 'include Makefile\nTIMEOUT += --suite-load-timeout=15m --name "$$(cat pace-regex)"\n' > GNUmakefile
+            fi
+            ROW_TIMEOUT="$minutes" bash "$C/run_row_in_macos_vm.sh" "$MAKE_TARGET" $MAKE_ARGS ) 2>&1 |
+            python3 -I -u "$P/stamp.py" "$OUT/row-$n.txt" || code=$?
+          say "PHASE $n row: $((SECONDS-T)) s, exit $code"
+          cp -R "$GITHUB_WORKSPACE/pkg/test-results" "$OUT/test-results-$n" 2>/dev/null || true
+          rm -rf "$GITHUB_WORKSPACE/pkg/test-results"
+          kill "$watch" "$perfs" 2>/dev/null || true
+          # A clean shutdown, so Rootstock writes all of its translation file and says what it holds.
+          bounded 60 vm_ssh 'sudo shutdown -h now' || true
+          MACOS_VM_END_LIMIT=600 vm_wait_end || say "the guest did not switch itself off"
+          sudo pkill -f "$P/host.py" || true
+          pkill -f "$P/watch.sh" || true
+          cp "$vm/qemu.log" "$OUT/qemu-$n.log" 2>/dev/null || true
+          MACOS_VM_DIR="$vm" bash "$C/stop_macos_vm.sh" | tee -a "$OUT/phases.txt"
+          f="$MACOS_VM_TRANSLATED"
+          say "translation file after pass $n: $(du -B1 "$f" | cut -f1) bytes on disk, $(du -B1 --apparent-size "$f" | cut -f1) bytes long"
+          T=$SECONDS
+          say "translation file after pass $n: $(zstd -q -T0 -1 -c "$f" | wc -c) bytes packed, packed in $((SECONDS-T)) s"
+          exit 0
+          EOF
+      - name: First run, with an empty translation file
+        if: env.NEEDED == 'true'
+        run: bash "$P/pass.sh" 1 "$FIRST_MINUTES"
+      - name: Keep the first run's numbers
+        if: always() && env.NEEDED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "time-${{ matrix.copy }}-first", path: "${{ runner.temp }}/out/", retention-days: 7, if-no-files-found: ignore }
+      - name: The same run again, pause-loop exiting off
+        if: env.NEEDED == 'true' && env.SLOW == 'true'
+        run: |
+          left=$(( (BEGAN + 348 * 60 - $(date +%s)) / 60 - 20 ))
+          [ "$left" -ge 45 ] || { echo "NOT MEASURED: no time is left for the second pass" | tee -a "$OUT/phases.txt"; exit 0; }
+          if ! { sudo modprobe -r kvm_intel && sudo modprobe kvm_intel ple_gap=0; }; then
+            echo "NOT MEASURED: kvm_intel could not be reloaded" | tee -a "$OUT/phases.txt"; exit 0
+          fi
+          echo "kvm_intel reloaded, ple_gap=$(cat /sys/module/kvm_intel/parameters/ple_gap)" | tee -a "$OUT/phases.txt"
+          rm -f "$MACOS_VM_TRANSLATED"
+          bash "$P/pass.sh" 2 "$left"
+      - name: The result
+        if: always() && env.NEEDED == 'true'
+        run: |
+          python3 -I - "$OUT" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, json, os, re, sys
+          out = sys.argv[1]
+          print('```')
+          print(open(out + '/phases.txt').read())
+          for path in sorted(glob.glob(out + '/test-results-*/web.json')):
+              start, first, last, passed, failed = {}, None, 0, 0, 0
+              for line in open(path, errors='replace'):
+                  try:
+                      event = json.loads(line)
+                  except ValueError:
+                      continue
+                  if not isinstance(event, dict):
+                      continue
+                  if event.get('type') == 'testStart':
+                      start[event['test']['id']] = event['time']
+                  elif event.get('type') == 'testDone' and not event.get('hidden') and not event.get('skipped'):
+                      first = start[event['testID']] if first is None else first
+                      last = event['time']
+                      passed += event['result'] == 'success'
+                      failed += event['result'] != 'success'
+              took = (last - first) / 1000 if first is not None else None
+              print(f'{path.split("/")[-2]}: safari {took} s, {passed} passed, {failed} failed')
+          for path in sorted(glob.glob(out + '/qemu-*.log')):
+              lines = [l.rstrip() for l in open(path, errors='replace') if 'counts' in l or 'the minute until' in l]
+              print('--', os.path.basename(path), len(lines), 'lines of counts; the last:')
+              for line in lines[-12:]:
+                  print(line[:900])
+          for path in sorted(glob.glob(out + '/host-*.jsonl')):
+              rows = [json.loads(l) for l in open(path) if l.strip()]
+              rows = [r for r in rows if r.get('kvm')]
+              if len(rows) > 1:
+                  span = rows[-1]['t'] - rows[0]['t']
+                  print('--', os.path.basename(path), f'KVM counters, per second over {span:.0f} s')
+                  for name in sorted(rows[-1]['kvm']):
+                      rate = (rows[-1]['kvm'][name] - rows[0]['kvm'].get(name, 0)) / span
+                      if rate >= 1:
+                          print(f'   {name:28} {rate:12.0f}')
+          for path in sorted(glob.glob(out + '/perf-*.txt')):
+              parts = re.split(r'(?m)^== \d+ kvm \d+$', open(path, errors='replace').read())
+              if len(parts) > 2:
+                  middle = parts[len(parts) // 2]
+                  print('--', os.path.basename(path), 'exits by reason, a sample from the middle:')
+                  print(middle.split('== ')[0][:2500])
+          print('```')
+          EOF
+      - if: always() && env.NEEDED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "time-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7, if-no-files-found: ignore }
