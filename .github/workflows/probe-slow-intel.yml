@@ -3,7 +3,8 @@ name: Probe, what only two Intel processors do in the arm64 machine
 # that are 8 to 11 times slower there (Xeon 8370C and 8573C) and, as the control, two fast ones. Each records
 # what leaves translated code and how long that takes (the monitor's log), every counter KVM keeps for the
 # machine, KVM's exits by reason with their time, and the host's settings. A slow runner then reloads
-# kvm_intel with pause-loop exiting off and runs the same again.
+# kvm_intel with Hyper-V's enlightened VMCS off and runs the same again. Pause-loop exiting is already off
+# there (the runners report ple_gap=0), so it needs no pass of its own.
 on:
   push:
     branches: [probe/slow-intel]
@@ -241,9 +242,9 @@ jobs:
             for f in /sys/module/kvm/parameters/* /sys/module/kvm_intel/parameters/* /sys/module/kvm_amd/parameters/*; do
               [ -r "$f" ] && echo "${f#/sys/module/}=$(cat "$f" 2> /dev/null)"
             done
-            grep -m1 '^vmx flags' /proc/cpuinfo
-            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||'
-            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 30
+            grep -m1 '^vmx flags' /proc/cpuinfo || echo "no vmx flags line"
+            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||' || echo "no vulnerabilities files"
+            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 30 || echo "nothing of KVM or Hyper-V in dmesg"
           } > "$OUT/host-settings.txt"
           T=$SECONDS
           bash prepare_host.sh
@@ -275,7 +276,14 @@ jobs:
           sudo nohup python3 -I "$P/host.py" "$vm" "$OUT/host-$n.jsonl" > /dev/null 2>&1 < /dev/null &
           nohup bash "$P/perf.sh" "$n" > /dev/null 2>&1 < /dev/null & perfs=$!
           T=$SECONDS
-          RESULT_FILE="" bash "$C/boot_macos_vm.sh" 2>&1 | python3 -I -u "$P/stamp.py" "$OUT/boot-$n.txt" || { say "BOOT FAILED"; exit 1; }
+          booted=no
+          for attempt in 1 2; do
+            if RESULT_FILE="" bash "$C/boot_macos_vm.sh" 2>&1 | python3 -I -u "$P/stamp.py" "$OUT/boot-$n-$attempt.txt"; then booted=yes; break; fi
+            say "BOOT FAILED, attempt $attempt"
+            MACOS_VM_DIR="$vm" bash "$C/stop_macos_vm.sh" || true
+            rm -rf "$vm"; mkdir -p "$vm"
+          done
+          [ "$booted" = yes ] || exit 1
           say "PHASE $n boot: $((SECONDS-T)) s"
           source "$C/macos_vm_lib.sh"
           vm_ssh 'sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; cat > /tmp/fsync.py; python3 -I /tmp/fsync.py /tmp' < "$P/fsync.py" 2>&1 |
@@ -316,15 +324,17 @@ jobs:
         if: always() && env.NEEDED == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "time-${{ matrix.copy }}-first", path: "${{ runner.temp }}/out/", retention-days: 7, if-no-files-found: ignore }
-      - name: The same run again, pause-loop exiting off
+      - name: The same run again, enlightened VMCS off
         if: env.NEEDED == 'true' && env.SLOW == 'true'
         run: |
           left=$(( (BEGAN + 348 * 60 - $(date +%s)) / 60 - 20 ))
           [ "$left" -ge 45 ] || { echo "NOT MEASURED: no time is left for the second pass" | tee -a "$OUT/phases.txt"; exit 0; }
-          if ! { sudo modprobe -r kvm_intel && sudo modprobe kvm_intel ple_gap=0; }; then
+          if ! { sudo modprobe -r kvm_intel && sudo modprobe kvm_intel enlightened_vmcs=0; }; then
             echo "NOT MEASURED: kvm_intel could not be reloaded" | tee -a "$OUT/phases.txt"; exit 0
           fi
-          echo "kvm_intel reloaded, ple_gap=$(cat /sys/module/kvm_intel/parameters/ple_gap)" | tee -a "$OUT/phases.txt"
+          for name in enlightened_vmcs enable_shadow_vmcs enable_apicv enable_ipiv flexpriority ple_gap pml preemption_timer; do
+            echo "reloaded: $name=$(cat "/sys/module/kvm_intel/parameters/$name")"
+          done | tee -a "$OUT/phases.txt"
           rm -f "$MACOS_VM_TRANSLATED"
           bash "$P/pass.sh" 2 "$left"
       - name: The result
