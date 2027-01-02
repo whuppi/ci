@@ -97,9 +97,13 @@
 #                                download may run (default 900)
 #   IOS_SIMULATOR_CACHE_LIMIT    (ios_simulator_limits.sh) seconds the shared cache of a fetched runtime may
 #                                take (default 600)
+#   IOS_SIMULATOR_CATALOG_PAUSES the seconds waited before each further question while Apple's catalog of
+#                                runtimes is not reached, a word each (default "60 180 300")
 #
 # Usage: INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' install_runtime.sh
 : "${IOS_SIMULATOR_INSTALL_LIMIT:=900}"   # seconds mount, expand, flatten, install and the download may run
+: "${IOS_SIMULATOR_CATALOG_PAUSES:=60 180 300}"
+: "${IOS_SIMULATOR_HOST_LIMIT:=30}"       # seconds one question about Apple's hosts may take, so a dead network ends it
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -274,14 +278,27 @@ download_answer() {
     } }' >&2
 }
 
+# Apple's hosts of the software catalogs and of Xcode's components: the name as this Mac
+# resolves it, and the answer to one request.
+say_apple_hosts() {
+  local host address code
+  for host in mesu.apple.com gdmf.apple.com devimages-cdn.apple.com; do
+    address="$(bounded_out "$IOS_SIMULATOR_HOST_LIMIT" dscacheutil -q host -a name "$host" 2>/dev/null | awk '/_address:/ { print $2 }' | sed -n 1,3p | tr '\n' ' ')" || address=""
+    code="$(bounded_out "$IOS_SIMULATOR_HOST_LIMIT" curl -sS -o /dev/null --max-time 20 -w '%{http_code}' "https://$host/" 2>&1 | tr '\n' ' ')" || true
+    echo "iOS $runtime: $host resolves to ${address:-nothing}; a request answers: $code"
+  done
+}
+
 # ask_xcode <developer_dir> <name> [<option>…]: one question to one Xcode, tried once
-# more when the simulator service was not up. Returns 0 when the download ended well, 2
+# more when the simulator service was not up, and again after each pause of
+# IOS_SIMULATOR_CATALOG_PAUSES while Apple's catalog is not reached. Returns 0 when the download ended well, 2
 # when this Xcode does not know an option or does not have the version, and ends the
 # script otherwise.
 ask_xcode() {
-  local dev="$1" name="$2" status=0 attempt
+  local dev="$1" name="$2" status asked_service="" asked_catalog=0 pauses
   shift 2
-  for attempt in 1 2; do
+  read -r -a pauses <<< "$IOS_SIMULATOR_CATALOG_PAUSES"
+  while :; do
     start_service
     echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime${*:+ $*} ($name)"
     status=0
@@ -290,8 +307,19 @@ ask_xcode() {
       tr '\r' '\n' < "$work/download.log" | tail -n 3
       return 0  # passes: the download succeeded
     fi
-    if [ "$attempt" -eq 1 ] && [ "$status" -eq 70 ] && grep -F 'Unable to connect to simulator' "$work/download.log" > /dev/null; then
+    if [ -z "$asked_service" ] && [ "$status" -eq 70 ] && grep -F 'Unable to connect to simulator' "$work/download.log" > /dev/null; then
+      asked_service=1
       echo "iOS $runtime: the simulator service was not up; trying once more"
+      continue
+    fi
+    # The catalog is Apple's list of runtimes, fetched before any download. Its failure
+    # names no host, so what this Mac gets from Apple's hosts is printed with it.
+    if [ "$asked_catalog" -lt "${#pauses[@]}" ] && grep -F 'Failed fetching catalog' "$work/download.log" > /dev/null; then
+      download_answer
+      say_apple_hosts
+      echo "::warning::ios-simulator: iOS $runtime: Apple's catalog of runtimes was not reached; asking again in ${pauses[$asked_catalog]} seconds"
+      sleep "${pauses[$asked_catalog]}"
+      asked_catalog=$((asked_catalog + 1))
       continue
     fi
     break

@@ -126,10 +126,13 @@ download() {
   exit 0
 }
 unable() { echo "Finding content..."; echo "Unable to connect to simulator."; exit 70; }
+catalog() { echo "Finding content..."; echo "Error: Failed fetching catalog for assetType (com.apple.MobileAsset.iOSSimulatorRuntime)"; exit 70; }
 case "${XCB_MODE:-ok}" in
   ok) download ;;
   unable_once) if [ "$n" = 1 ]; then unable; else download; fi ;;
   unable_always) unable ;;
+  catalog_once) if [ "$n" = 1 ]; then catalog; else download; fi ;;
+  catalog_always) catalog ;;
   refused) echo "Finding content..."; echo "No needed downloadables found for 99.9"; exit 1 ;;
   other70) echo "xcodebuild: error: something else broke"; exit 70 ;;
   hang) echo "$$" > "$STATE/hung.pid"; exec sleep 30 ;;
@@ -179,6 +182,17 @@ cat > "$dir/bin/fetch" <<'STUB'
 echo "fetch $1 $2" >> "$STATE/calls"
 [ -z "${FETCH_FAILS:-}" ] || exit 1
 echo "disk image" > "$3"
+STUB
+cat > "$dir/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "curl $*" >> "$STATE/calls"
+printf '200'
+STUB
+
+cat > "$dir/bin/dscacheutil" <<'STUB'
+#!/usr/bin/env bash
+echo "dscacheutil $*" >> "$STATE/calls"
+printf 'name: %s\nip_address: 192.0.2.1\n' "$5"
 STUB
 chmod +x "$dir/bin"/*
 
@@ -429,6 +443,21 @@ run retry2 INPUTS_RUNTIME=16.4 INPUTS_MODEL='iPhone 14' XCB_MODE=unable_always
 grep -F "Unable to connect to simulator" "$STATE/err" > /dev/null || fail "the command's output is not printed: $(cat "$STATE/err")"
 [ "$(count 'xcrun simctl create')" = 0 ] || fail "a device was made after a failed download"
 ok "a service that stays down is tried twice, then reported with the command's own output"
+
+prep catalog "18.5" "18.5 16.4"
+run catalog INPUTS_RUNTIME=16.4 INPUTS_MODEL='iPhone 14' XCB_MODE=catalog_once IOS_SIMULATOR_CATALOG_PAUSES='0 0 0' IOS_SIMULATOR_HOST_LIMIT=10
+ok_run "a catalog that is reached at the second question"
+[ "$(count xcodebuild)" = 2 ] || fail "not asked exactly twice: $(cat "$STATE/calls")"
+grep -F "iOS 16.4: mesu.apple.com resolves to 192.0.2.1 ; a request answers: 200" "$STATE/out" > /dev/null || fail "what Apple's host answered is not said: $(cat "$STATE/out")"
+grep -F "Apple's catalog of runtimes was not reached; asking again in 0 seconds" "$STATE/out" > /dev/null || fail "the wait is not said: $(cat "$STATE/out")"
+result_has "version=16.4"
+prep catalog2 "18.5" "18.5 16.4"
+run catalog2 INPUTS_RUNTIME=16.4 INPUTS_MODEL='iPhone 14' XCB_MODE=catalog_always IOS_SIMULATOR_CATALOG_PAUSES='0 0 0'
+[ "$status" = 1 ] || fail "a catalog that is never reached exited $status, expected 1"
+[ "$(count xcodebuild)" = 4 ] || fail "not one question and one after each pause: $(cat "$STATE/calls")"
+grep -F "failed (exit 70)" "$STATE/err" > /dev/null || fail "the exit status is not named: $(cat "$STATE/err")"
+[ "$(count 'xcrun simctl create')" = 0 ] || fail "a device was made after a failed download"
+ok "a catalog that is not reached is asked again after each pause, with what Apple's hosts answer, and then fails"
 
 prep refused "18.5" "18.5 17.5"
 run refused INPUTS_RUNTIME=17.5 XCB_MODE=refused

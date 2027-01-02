@@ -21,6 +21,14 @@
 #       After Finished the process must exit within IOS_SIMULATOR_COMMAND_LIMIT, or it is
 #       ended there. Returns 1 after an error line that names the status or the limit; at
 #       the limit the booted devices and the load of the Mac follow.
+#
+#       A device that has booted may stand on its lock screen, and then opens no app:
+#       `simctl openurl` answers "Unable to launch" (error 115) for as long as it is asked.
+#       iOS 18.0 did on every first boot in a virtual Mac, and 18.1 after a slow one; no
+#       preference written before the boot stopped it, and a second boot of the same device
+#       ended it. So SpringBoard is asked, and a device still locked after
+#       IOS_SIMULATOR_UNLOCK_LIMIT is booted once more. Still locked fails. A device that
+#       does not answer the question is warned of as not checked.
 
 # terminal_status <log>: prints bootstatus's terminal status line and the text
 # that follows it, tab separated, when the log holds an isTerminal=YES status.
@@ -144,6 +152,52 @@ remake_device() {
 
 boot_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# lock_state <udid>: prints 1 when SpringBoard says the screen is locked, 0 when it says it
+# is not, and nothing when it does not answer.
+lock_state() {
+  bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl spawn "$1" notifyutil -g com.apple.springboard.lockstate 2>/dev/null |
+    sed -n 's/^com\.apple\.springboard\.lockstate \([01]\)[[:space:]]*$/\1/p'
+}
+
+# wait_unlocked <udid>: returns 0 as soon as the screen is unlocked, and after
+# IOS_SIMULATOR_UNLOCK_LIMIT 1 when it is locked and 2 when no answer says.
+wait_unlocked() {
+  local state deadline
+  deadline="$(clock_at "$IOS_SIMULATOR_UNLOCK_LIMIT")"
+  while :; do
+    state="$(lock_state "$1")" || state=""
+    [ "$state" != 0 ] || return 0 # passes: SpringBoard says the screen is unlocked
+    ! clock_past "$(clock_at)" "$deadline" || break
+    sleep "$IOS_SIMULATOR_UNLOCK_PAUSE"
+  done
+  [ "$state" = 1 ] && return 1
+  return 2
+}
+
+# unlocked_device <name> <udid> <folder>: the booted device, unlocked or booted once more.
+unlocked_device() {
+  local v="$1" udid="$2" said=0 status=0
+  wait_unlocked "$udid" || said=$?
+  if [ "$said" = 1 ]; then
+    echo "::warning::ios-simulator: $v: the device is still on its lock screen $IOS_SIMULATOR_UNLOCK_LIMIT seconds after its boot, and a locked device opens no app; booting it once more"
+    bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl shutdown "$udid" ||
+      { echo "::error::ios-simulator: $v: the locked device was not shut down" >&2; return 1; }
+    bootstatus_wait "$v" "$udid" "$3" || status=$?
+    if [ "$status" = 3 ]; then echo "::error::ios-simulator: $v: the locked device did not boot again: $boot_said" >&2; fi
+    [ "$status" = 0 ] || return 1
+    said=0
+    wait_unlocked "$udid" || said=$?
+  fi
+  case "$said" in
+    0) echo "ios-simulator: $v: the screen is unlocked" ;;
+    1)
+      echo "::error::ios-simulator: $v: the device is still locked after its second boot (com.apple.springboard.lockstate is 1), so it can open no app" >&2
+      return 1
+      ;;
+    *) echo "::warning::ios-simulator: $v: the device did not say whether its screen is locked, so that was not checked" ;;
+  esac
+}
+
 boot_device() {
   local v="$1" logs="$3" status=0
   booted_udid="$2"
@@ -160,5 +214,6 @@ boot_device() {
       fi
     fi
   fi
-  [ "$status" = 0 ]
+  [ "$status" = 0 ] || return 1
+  unlocked_device "$v" "$booted_udid" "$logs"
 }

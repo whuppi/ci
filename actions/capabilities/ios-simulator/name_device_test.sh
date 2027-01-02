@@ -30,6 +30,7 @@ case "$2" in "${HANG:-no call}") echo "Waiting on BackBoard"; sleep 30 ;; esac
 case "$*" in
   "simctl list devices -j") echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-2":[{"udid":"FIRST","name":"iPhone 17","deviceTypeIdentifier":"type-17"}]}}' ;;
   "simctl list devices booted") echo "the booted devices of the stub" ;;
+  "simctl spawn "*) echo "com.apple.springboard.lockstate 0" ;;
   "simctl create "*) echo SECOND ;;
   "simctl bootstatus FIRST -b") printf '[t] Status=3, isTerminal=YES, Elapsed=01:05.\n\tData Migration Failed\n'; exit 1 ;;
 esac

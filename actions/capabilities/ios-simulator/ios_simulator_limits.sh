@@ -27,6 +27,8 @@
 : "${IOS_SIMULATOR_STILL_LIMIT:=210}"     # seconds a boot may say nothing new
 : "${IOS_SIMULATOR_PAGE_LIMIT:=600}"      # seconds the booted device may take to load a page in Safari
 : "${IOS_SIMULATOR_PAGE_PAUSE:=1}"        # seconds between looks for the page
+: "${IOS_SIMULATOR_UNLOCK_LIMIT:=60}"     # seconds a booted device may stay locked before it is booted again
+: "${IOS_SIMULATOR_UNLOCK_PAUSE:=5}"      # seconds between looks at the lock
 if [ "${IOS_SIMULATOR_SCALE:-1}" != 1 ]; then
   for limit_name in ${!IOS_SIMULATOR_@}; do
     case "$limit_name" in

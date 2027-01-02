@@ -126,6 +126,12 @@ case "$1 $2" in
   "simctl shutdown") ;;
   "simctl delete") if [ "${HANG_DELETE:-}" = 1 ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi ;;
   "simctl get_app_container") echo "$STATE/safari" ;;
+  # The lock: locked for the first LOCKED_BOOTS boots of a device, and NO_LOCKSTATE is a
+  # device that does not answer.
+  "simctl spawn")
+    [ -z "${NO_LOCKSTATE:-}" ] || exit 1
+    boots="$(grep -c "xcrun simctl bootstatus $3 " "$STATE/calls")"
+    if [ "$boots" -le "${LOCKED_BOOTS:-0}" ]; then echo "com.apple.springboard.lockstate 1"; else echo "com.apple.springboard.lockstate 0"; fi ;;
   *) echo "unexpected xcrun call: $*" >&2; exit 1 ;;
 esac
 STUB
@@ -605,6 +611,37 @@ if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status 
 child="$(cat "$STATE/hung_child.pid")"
 if kill -0 "$child" 2>/dev/null; then fail "a child of the terminal-status bootstatus still runs"; fi
 ok "a second terminal bootstatus other than Finished fails its version, naming the status text, and no third device is made"
+
+# --- a device on its lock screen --------------------------------------------
+
+locked=(IOS_SIMULATOR_UNLOCK_LIMIT=0.3 IOS_SIMULATOR_UNLOCK_PAUSE=0.1)
+prep unlocked
+run unlocked '17.0' "${locked[@]}"
+want_status 0 "a device that boots unlocked"
+grep -Fx "ios-simulator: 17.0: the screen is unlocked" "$out" > /dev/null || fail "the unlocked screen is not said: $(cat "$out")"
+[ "$(grep -c "xcrun simctl bootstatus UDID-17.0 -b" "$STATE/calls")" = 1 ] || fail "an unlocked device was booted again: $(cat "$STATE/calls")"
+prep locked_once
+run locked_once '17.0' LOCKED_BOOTS=1 "${locked[@]}"
+want_status 0 "a device locked after its first boot only"
+grep -F "::warning::ios-simulator: 17.0: the device is still on its lock screen 0.3 seconds after its boot" "$out" > /dev/null || fail "the lock is not said: $(cat "$out")"
+[ "$(grep -c "xcrun simctl bootstatus UDID-17.0 -b" "$STATE/calls")" = 2 ] || fail "not booted exactly twice: $(cat "$STATE/calls")"
+[ "$(nth "xcrun simctl shutdown UDID-17.0")" -lt "$(grep -n -x "xcrun simctl bootstatus UDID-17.0 -b" "$STATE/calls" | sed -n 2p | cut -d: -f1)" ] ||
+  fail "the locked device was not shut down before its second boot: $(cat "$STATE/calls")"
+has_call "page UDID-17.0" || fail "no page on the unlocked device: $(cat "$STATE/calls")"
+if grep -F "simctl create ci 17.0" "$STATE/calls" > /dev/null; then fail "a locked device was replaced by a new one"; fi
+prep locked_twice
+run locked_twice '17.0,18.6' LOCKED_BOOTS=2 "${locked[@]}"
+want_status 1 "a device locked after both boots"
+grep -F "::error::ios-simulator: 17.0: the device is still locked after its second boot" "$err" > /dev/null || fail "the lock is not named: $(cat "$err")"
+if has_call "page UDID-17.0"; then fail "a locked device was asked for a page: $(cat "$STATE/calls")"; fi
+has_call "xcrun simctl delete UDID-17.0" || fail "the locked device was not deleted: $(cat "$STATE/calls")"
+want_installed "17.0 18.6" "a locked device does not stop the next version"
+prep unanswered
+run unanswered '17.0' NO_LOCKSTATE=1 "${locked[@]}"
+want_status 0 "a device that does not say whether it is locked"
+grep -F "::warning::ios-simulator: 17.0: the device did not say whether its screen is locked, so that was not checked" "$out" > /dev/null || fail "the check that did not run is not said: $(cat "$out")"
+if grep -F "the screen is unlocked" "$out" > /dev/null; then fail "an unanswered check is said to have passed"; fi
+ok "a locked device is booted once more, fails by name when it stays locked, and one that does not answer is said not to be checked"
 
 # A boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT hangs: it gets a new device
 # too, long before the boot limit. One that goes on saying something may take longer.
