@@ -14,7 +14,8 @@
 #       that failed by itself, in Apple's simulator and before any command of ours: the
 #       device is deleted, a new one of the same type, runtime and name is made and
 #       booted, and a warning says so and why, so that a runtime that fails often is
-#       seen. A boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT hangs, and is
+#       seen. What the failed device says of itself is kept first (keep_account).
+#       A boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT hangs, and is
 #       such a failure too. A second failure fails. Nothing else gets a second device: a
 #       slow boot that reaches IOS_SIMULATOR_BOOT_LIMIT would take that time twice.
 #
@@ -125,6 +126,43 @@ bootstatus_wait() {
   fi
 }
 
+# keep_account <name> <udid> <folder>: what a device that did not boot says of itself, taken
+# before it is deleted, since bootstatus gives no reason. The files go to the row's evidence
+# folder; the lines that name a migrator or a watchdog also go to the job's log, which stays
+# when a second device boots and the row passes. Nothing here fails the boot. <folder> holds
+# bootstatus.log and, by its age, the mark of when the boot began.
+keep_account() {
+  local v="$1" udid="$2" work="$3" home="${IOS_SIMULATOR_HOME:-$HOME}"
+  local out="${IOS_SIMULATOR_EVIDENCE:-${GITHUB_WORKSPACE:-$PWD}/test-results}"
+  local base device file n=0
+  mkdir -p "$out" 2>/dev/null || return 0 # passes: with no folder there is nothing to keep it in
+  base="$out/ios-simulator-failed-boot-$udid"
+  device="$home/Library/Developer/CoreSimulator/Devices/$udid/data"
+  tail -n 300 "$work/bootstatus.log" > "$base-bootstatus.log" 2>/dev/null || true
+  # The phone's own log, while the device that did not boot can still run a command.
+  bounded "$IOS_SIMULATOR_ACCOUNT_LIMIT" xcrun simctl spawn "$udid" log show --last 20m --style compact --predicate \
+    'process == "datamigrator" OR eventMessage CONTAINS[c] "datamigrat" OR eventMessage CONTAINS[c] "watchdog" OR ((process == "launchd" OR process == "runningboardd") AND (eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "exceeded"))' \
+    2>&1 | tail -n 600 > "$base-device.log" || true
+  tail -n 400 "$home/Library/Logs/CoreSimulator/$udid/system.log" > "$base-system.log" 2>/dev/null || true
+  # Crash and watchdog reports of this boot, the Mac's and the phone's, and the migrator's
+  # own record. The names end in .txt, which the row uploads.
+  while IFS= read -r file; do
+    n=$((n + 1))
+    dd if="$file" of="$base-report$n-${file##*/}.txt" bs=1000 count=200 2>/dev/null || true
+    [ "$n" -lt 8 ] || break
+  done < <(find "$home/Library/Logs/DiagnosticReports" "$device/Library/Logs/CrashReporter" -type f \
+    -newer "$work/boot-began" 2>/dev/null || true)
+  while IFS= read -r file; do
+    plutil -p "$file" > "$base-${file##*/}.txt" 2>/dev/null ||
+      dd if="$file" of="$base-${file##*/}.txt" bs=1000 count=200 2>/dev/null || true
+  done < <(find "$device" -maxdepth 6 -type f -iname '*migrat*' -newer "$work/boot-began" 2>/dev/null | sed -n 1,4p || true)
+  echo "::group::ios-simulator: $v: what the device that did not boot says of itself"
+  cat "$base-device.log" "$base-system.log" 2>/dev/null |
+    grep -iE 'datamigrat|watchdog|8badf00d|exceeded|timed out|terminat' | tail -n 40 | cut -c1-300 || echo "no line of its logs names a migrator or a watchdog"
+  echo "kept: $(find "$out" -name "ios-simulator-failed-boot-$udid-*" 2>/dev/null | wc -l | tr -d ' ') files under test-results, uploaded when the row fails"
+  echo "::endgroup::"
+}
+
 # remake_device <name> <udid>: deletes the device and makes a new one of its type,
 # runtime and name, whose id it leaves in `booted_udid`. A new iOS 27 device gets its
 # daemons written off before it boots, as install_runtime.sh does it.
@@ -201,15 +239,19 @@ unlocked_device() {
 boot_device() {
   local v="$1" logs="$3" status=0
   booted_udid="$2"
+  touch "$logs/boot-began"
   bootstatus_wait "$v" "$booted_udid" "$logs" || status=$?
   if [ "$status" = 3 ]; then
     echo "::warning::ios-simulator: $v: the device did not boot: $boot_said; booting once more, with a new device"
     status=0
+    keep_account "$v" "$booted_udid" "$logs"
     remake_device "$v" "$booted_udid" || status=1
     if [ "$status" = 0 ]; then
+      touch "$logs/boot-began"
       bootstatus_wait "$v" "$booted_udid" "$logs" || status=$?
       if [ "$status" = 3 ]; then
         echo "::error::ios-simulator: $v: the device did not boot: $boot_said; it was the second device" >&2
+        keep_account "$v" "$booted_udid" "$logs"
         status=1
       fi
     fi

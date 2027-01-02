@@ -265,6 +265,7 @@ run() {
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
     IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
+    IOS_SIMULATOR_HOME="$STATE/home" IOS_SIMULATOR_EVIDENCE="$STATE/results" \
     RUNTIMES="$list" "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
   out="$STATE/out"

@@ -29,6 +29,7 @@
 : "${IOS_SIMULATOR_PAGE_PAUSE:=1}"        # seconds between looks for the page
 : "${IOS_SIMULATOR_UNLOCK_LIMIT:=60}"     # seconds a booted device may stay locked before it is booted again
 : "${IOS_SIMULATOR_UNLOCK_PAUSE:=5}"      # seconds between looks at the lock
+: "${IOS_SIMULATOR_ACCOUNT_LIMIT:=60}"    # seconds the log of a device that did not boot may take to read
 if [ "${IOS_SIMULATOR_SCALE:-1}" != 1 ]; then
   for limit_name in ${!IOS_SIMULATOR_@}; do
     case "$limit_name" in

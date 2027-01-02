@@ -30,6 +30,7 @@ case "$2" in "${HANG:-no call}") echo "Waiting on BackBoard"; sleep 30 ;; esac
 case "$*" in
   "simctl list devices -j") echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-2":[{"udid":"FIRST","name":"iPhone 17","deviceTypeIdentifier":"type-17"}]}}' ;;
   "simctl list devices booted") echo "the booted devices of the stub" ;;
+  "simctl spawn "*" log show "*) [ -z "${HANG_LOG:-}" ] || exec sleep 30; echo "datamigrator: plugin x exceeded its watchdog" ;;
   "simctl spawn "*) echo "com.apple.springboard.lockstate 0" ;;
   "simctl create "*) echo SECOND ;;
   "simctl bootstatus FIRST -b") printf '[t] Status=3, isTerminal=YES, Elapsed=01:05.\n\tData Migration Failed\n'; exit 1 ;;
@@ -47,6 +48,7 @@ run() {
   : > "$STATE/result"
   status=0
   env STATE="$STATE" PATH="$dir/bin:$PATH" RESULT_FILE="$STATE/result" RUNNER_TEMP="$STATE/runner" \
+    IOS_SIMULATOR_HOME="$STATE/home" IOS_SIMULATOR_EVIDENCE="$STATE/results" \
     SIMULATOR_UDID="$udid_in" bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
 }
 
@@ -69,6 +71,23 @@ grep -Fx "xcrun simctl create iPhone 17 type-17 com.apple.CoreSimulator.SimRunti
 [ "$(cat "$STATE/result")" = udid=SECOND ] || fail "the result names another device: $(cat "$STATE/result")"
 grep -F -x "export IOS_SIMULATOR_UDID=SECOND" "$STATE/runner/run-env.sh" > /dev/null || fail "the row gets another device: $(cat "$STATE/runner/run-env.sh")"
 ok "a row whose device failed to boot by itself runs on the new one"
+
+kept="$STATE/results/ios-simulator-failed-boot-FIRST"
+grep -F "datamigrator: plugin x exceeded its watchdog" "$kept-device.log" > /dev/null || fail "the phone's log is not kept: $(ls "$STATE/results")"
+grep -F "Data Migration Failed" "$kept-bootstatus.log" > /dev/null || fail "what bootstatus said is not kept"
+grep -F "datamigrator: plugin x exceeded its watchdog" "$STATE/out" > /dev/null || fail "the line is not in the job's log: $(cat "$STATE/out")"
+[ "$(grep -n -F -x "xcrun simctl delete FIRST" "$STATE/calls" | cut -d: -f1)" -gt "$(grep -n -F "log show" "$STATE/calls" | cut -d: -f1)" ] ||
+  fail "the device was deleted before its log was read: $(cat "$STATE/calls")"
+ok "what the failed device says of itself is kept, and said in the log, before it is deleted"
+
+SECONDS=0
+export HANG_LOG=1 IOS_SIMULATOR_ACCOUNT_LIMIT=0.5
+run mute FIRST
+unset HANG_LOG IOS_SIMULATOR_ACCOUNT_LIMIT
+[ "$status" = 0 ] || { cat "$STATE/err" >&2; fail "a device whose log never answers exited $status"; }
+[ "$SECONDS" -lt 15 ] || fail "the log was not ended at its limit ($SECONDS s)"
+[ "$(cat "$STATE/result")" = udid=SECOND ] || fail "no second device after a log that never answers: $(cat "$STATE/result")"
+ok "a log that never answers is ended at IOS_SIMULATOR_ACCOUNT_LIMIT, and the second device still boots"
 
 SECONDS=0
 export HANG=bootstatus IOS_SIMULATOR_BOOT_LIMIT=0.5
