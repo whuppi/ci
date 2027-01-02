@@ -129,6 +129,7 @@ run 124 ROW_TIMEOUT=0.02 ROW_RUN_SHUTDOWN_LIMIT=1 INPUTS_ENV_FILE="$dir/short.sh
 [ $((SECONDS - start)) -lt 15 ] || fail "a shutdown that hangs ran past ROW_RUN_SHUTDOWN_LIMIT"
 grep -F "the simulators could not be shut down" "$dir/out" > /dev/null || fail "a failed shutdown is not named: $(cat "$dir/out")"
 ok "a shutdown that hangs ends at ROW_RUN_SHUTDOWN_LIMIT, is named, and the status stays 124"
+printf '#!/usr/bin/env bash\necho "xcrun $*" >> "%s/xcrun.log"\n' "$dir" > "$dir/bin/xcrun"  # the one that answers, again
 
 printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
 : > "$dir/ghenv"

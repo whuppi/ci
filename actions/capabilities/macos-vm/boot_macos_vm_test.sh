@@ -37,6 +37,8 @@ printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt
 
 cat > "$dir/bin/qemu-system-x86_64" <<'STUB'
 #!/usr/bin/env bash
+# The question for its options ends at once, as qemu's does: it is no machine.
+case "$*" in -help) echo "${QEMU_HELP:-a list of options}"; exit 0 ;; esac
 echo "qemu $*" >> "$CALLS"
 echo "key in qemu: ${MACOS_VM_IMAGE_KEY:-none}" >> "$CALLS"
 [ -z "${QEMU_DIES:-}" ] || kill -s "$QEMU_DIES" "$$"
@@ -163,6 +165,11 @@ has "$dir/calls" "hostfwd=tcp:127.0.0.1:2222-:22"
 has "$dir/calls" "-smp 3,cores=3"
 has "$dir/calls" "key in qemu: none"
 ok "a normal boot leaves a machine, its folder and its port, on 127.0.0.1 and without the image's key"
+hasnt "$dir/calls" "-sandbox"
+run 0 MACOS_VM_LOST_LIMIT=60 MACOS_VM_COPY_LIMIT=77 INPUTS_CPUS=3 QEMU_HELP="-sandbox <arg>"
+has "$dir/calls" "-sandbox on,spawn=deny,elevateprivileges=deny"
+has "$dir/out" "macos-vm: qemu is sandboxed"
+ok "a qemu that has the option is started sandboxed, and one without it is not"
 has "$dir/calls" "-b $dir/image/disk.qcow2 $dir/vm/disk.qcow2"
 [ "$(cat "$dir"/image/* "$dir"/system/disk.img | cksum)" = "$before" ] || fail "the image changed"
 ok "the disk is an overlay and the image stays as it was"

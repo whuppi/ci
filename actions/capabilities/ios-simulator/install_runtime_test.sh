@@ -602,11 +602,11 @@ for bad in "" 15.1 15.3 15.5.1 14.5 16 16.3 17.1 18.3 26.0.2 27.4 28.0 17.5.1.2 
 done
 ok "every input that is not in the table is refused with the table's versions, before any command"
 
-# Every version of the table passes the check of the input: with no runtime
-# listed and no command that can run, it gets as far as asking for the list.
+# Every version of the table passes the check of the input. That is decided before any Xcode is
+# read, so this runs with none: the script goes past the check and ends there.
 for v in $versions; do
   prep table "17.5"
-  run table INPUTS_RUNTIME="$v"
+  run table INPUTS_RUNTIME="$v" IOS_SIMULATOR_XCODE_ROOT="$dir/no-xcodes"
   grep -F "is not accepted" "$STATE/err" > /dev/null && fail "the table's own version $v is refused"
 done
 ok "every version of the table is accepted by the check of the input"

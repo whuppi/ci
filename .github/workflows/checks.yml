@@ -94,7 +94,10 @@ jobs:
     # for an action, the zizmor audit of the composite actions (the gate scans
     # .github/), and the offline tests of the tool scripts under a pinned SDK.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The tests run one after another and take about 14 minutes on a hosted runner, whose speed
+    # differs by a sixth from one run to the next; the limit is a third above that, so that it
+    # ends a test that hangs and not a slow runner.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
