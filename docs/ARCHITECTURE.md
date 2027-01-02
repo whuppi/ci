@@ -175,7 +175,7 @@ Its safety rests on the job holding nothing else, not on the machine's wall alon
 - **A person starts it.** The rows' jobs name the environment `outside`, which has a reviewer and no secret (`.github/reviews.yml`). GitHub's approval of outside contributors does not hold this trigger, so without it anyone could start a machine for hours.
 - **The lint holds each of these** (`tool/lint_workflows.sh`, the strangers' road), and `.github/zizmor.yml` allows the trigger for this one file.
 
-Both gates are required for every pull request. One cost: the rows are the base branch's, so a stranger's change to an Intel row's own line in `tool/support.yaml` is tried only after the merge.
+Both gates are required for every pull request; on the one pull request that adds the workflow, `Required checks` asks for no rule yet (`tool/ci/check_required_checks.sh`), and the ruleset is applied right after its merge. One cost: the rows are the base branch's, so a stranger's change to an Intel row's own line in `tool/support.yaml` is tried only after the merge.
 
 ### The paths a run takes
 
