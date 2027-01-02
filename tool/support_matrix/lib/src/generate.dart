@@ -239,7 +239,8 @@ Map<String, String>? _baseKeys(
       case FactorSource.check:
         values.add(check.name);
       case FactorSource.runner:
-        final String? value = first?.at[factor.name];
+        // A found factor's base is its first value, which the draw takes as it comes.
+        final String? value = factor.found ? factor.values.first.name : first?.at[factor.name];
         if (value == null) {
           problems.add(Problem('no-base-cell',
               '${check.name}: the first runner has no ${factor.name}'));

@@ -17,7 +17,11 @@ final String placesPath =
 class Label {
   /// Creates a label.
   const Label(this.title, this.os, this.cpu,
-      {this.version, this.tools = const <String, String>{}});
+      {this.version, this.tools = const <String, String>{}, this.drawn = false});
+
+  /// Whether its runners are many kinds, of which ci counted the shares, so a
+  /// row may draw again for one it asks for.
+  final bool drawn;
 
   /// The standard short name in row names.
   final String title;
@@ -252,7 +256,11 @@ Places parsePlaces(String text) {
   for (final MapEntry<String, Object?> entry in _object(top['labels'], 'places.labels').entries) {
     final String at = 'places.labels.${entry.key}';
     final Map<String, Object?> map =
-        _object(entry.value, at, <String>{'title', 'os', 'cpu', 'version', ...tools});
+        _object(entry.value, at, <String>{'title', 'os', 'cpu', 'version', 'drawn', ...tools});
+    final Object drawn = map['drawn'] ?? false;
+    if (drawn is! bool) {
+      throw FormatException('$at.drawn: must be true or false');
+    }
     final String os = _text(map, 'os', at);
     final bool claims = os == claimed;
     labels[entry.key] = Label(
@@ -260,6 +268,7 @@ Places parsePlaces(String text) {
       os,
       _text(map, 'cpu', at),
       version: claims ? _text(map, 'version', at) : null,
+      drawn: drawn,
       tools: <String, String>{
         if (claims)
           for (final String tool in tools) tool: _text(map, tool, at),

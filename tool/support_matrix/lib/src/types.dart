@@ -1,6 +1,8 @@
 /// The types the support gate passes between its stages.
 library;
 
+import 'hardware.dart';
+
 import 'places.dart';
 
 /// A machine a CI row runs on.
@@ -142,6 +144,7 @@ class Check {
     this.virtualMacMinutes,
     this.alsoIn = const <String>[],
     this.onlyIn = const <String>[],
+    this.hardware,
     this.roadmap,
   });
 
@@ -155,6 +158,9 @@ class Check {
   /// The workflows, by file name, that the check's rows are written into in
   /// place of the checks (`only_in`); empty for none.
   final List<String> onlyIn;
+
+  /// What every row of the check asks of its processor (`hardware`).
+  final Hardware? hardware;
 
   /// Why the check's rows never run in a virtual Mac in place of their
   /// label (`no_virtual_mac`); null for a check whose rows may.
@@ -235,7 +241,12 @@ class FactorValue {
     this.tableRunner,
     this.tableWalk,
     this.slowdown,
+    this.hardware,
   });
+
+  /// What a row on this value asks of its processor (`hardware`); for a value
+  /// that comes from the runner, what makes it found by the draw.
+  final Hardware? hardware;
 
   /// How many times slower than a desk this value makes a row; null when the
   /// value states none.
@@ -449,6 +460,10 @@ class Factor {
   /// on a fresh machine, and a row waits for the row of the value before it.
   final bool staged;
 
+  /// Whether the factor comes from the runner and the draw finds one of its
+  /// values, so no label's `at` states them: a value carries `hardware`.
+  bool get found => from == FactorSource.runner && values.any((FactorValue v) => v.hardware != null);
+
   /// Whether every row names this factor's value in its title.
   bool get namesValues => titleBase || table != null || staged;
 
@@ -648,13 +663,16 @@ const int reportMinutes = 4;
 class RowSpec {
   /// Creates a row spec.
   const RowSpec(this.cell, this.runner,
-      [this.timeoutMinutes, this.virtualMacMinutes, this.noVirtualMac, this.roadmap]);
+      [this.timeoutMinutes, this.virtualMacMinutes, this.noVirtualMac, this.roadmap, this.hardware]);
+
+  /// What the row asks of its processor (`hardware`).
+  final Hardware? hardware;
 
   /// The roadmap text that names the missing work behind [noVirtualMac].
   final String? roadmap;
 
   /// The same line for one cell of those it stands for.
-  RowSpec withCell(String cell) => RowSpec(cell, runner, timeoutMinutes, virtualMacMinutes, noVirtualMac, roadmap);
+  RowSpec withCell(String cell) => RowSpec(cell, runner, timeoutMinutes, virtualMacMinutes, noVirtualMac, roadmap, hardware);
 
   /// The row's limit in minutes in a machine, or null to take the check's.
   final int? virtualMacMinutes;
@@ -1063,7 +1081,12 @@ class RunRow {
     this.needsKey = false,
     this.alsoIn = const <String>[],
     this.onlyIn = const <String>[],
+    this.hardware = const Hardware(),
   });
+
+  /// What the row asks of its processor, joined from its check, its values and
+  /// itself; empty when none ask.
+  final Hardware hardware;
 
   /// The check's `also_in`.
   final List<String> alsoIn;

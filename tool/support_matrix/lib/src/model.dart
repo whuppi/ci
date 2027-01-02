@@ -4,6 +4,7 @@ library;
 import 'package:yaml/yaml.dart';
 
 import 'permissions.dart';
+import 'hardware.dart';
 import 'places.dart';
 import 'types.dart';
 
@@ -182,14 +183,26 @@ Model parseModel(String yamlText,
         entry.value,
         'checks.${entry.key}',
         worldsIn.keys.toSet(),
+        places,
       ),
   };
 
   final List<World> worlds = <World>[
     for (final MapEntry<String, Object?> entry in worldsIn.entries)
-      _world(entry.key, entry.value, checks, rangeNames, doc != null),
+      _world(entry.key, entry.value, checks, rangeNames, doc != null, places),
   ];
   _checkListedCards(worlds, ranges);
+  for (final MapEntry<String, Runner> runner in runners.entries) {
+    for (final World world in worlds) {
+      for (final Factor factor in world.factors) {
+        final String? stated = runner.value.at[factor.name];
+        if (stated != null && factor.found && factor.values.any((FactorValue v) => v.name == stated && v.hardware != null)) {
+          throw FormatException(
+              'runners.${runner.key}.at.${factor.name}: "$stated" is found by the draw; a label cannot promise it');
+        }
+      }
+    }
+  }
 
   final List<RowSpec> rows = <RowSpec>[];
   if (top.containsKey('rows')) {
@@ -201,7 +214,7 @@ Model parseModel(String yamlText,
         throw FormatException(
             '$at.class: a row entry takes no class; a row is classed by what it proves, and a typed class is a table\'s class column with a why column');
       }
-      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes', 'virtual_mac_minutes', 'no_virtual_mac', 'roadmap'});
+      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes', 'virtual_mac_minutes', 'no_virtual_mac', 'roadmap', 'hardware'});
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
@@ -209,6 +222,7 @@ Model parseModel(String yamlText,
         _virtualMacMinutes(item, at),
         _noVirtualMac(item, at),
         _roadmap(item, at),
+        _hardware(item, at, places),
       ));
     }
   }
@@ -256,6 +270,21 @@ Model parseModel(String yamlText,
         : false,
   );
 }
+
+/// The ask of [map]'s `hardware`, or null; see [parseHardware].
+Hardware? _hardware(Map<String, Object?> map, String path, Places places, {bool claim = false}) =>
+    map.containsKey('hardware')
+        ? parseHardware(_plain(map['hardware']), '$path.hardware', places, claim: claim)
+        : null;
+
+/// [node] as plain maps and lists, as [parseHardware] reads them.
+Object? _plain(Object? node) => switch (node) {
+      final Map<Object?, Object?> m => <String, Object?>{
+          for (final MapEntry<Object?, Object?> e in m.entries) '${e.key}': _plain(e.value),
+        },
+      final List<Object?> l => <Object?>[for (final Object? e in l) _plain(e)],
+      _ => node,
+    };
 
 /// The workflow file names of [map]'s [key] (`also_in`, `only_in`); empty when
 /// the check has none.
@@ -776,6 +805,7 @@ Check _check(
   Object? node,
   String path,
   Set<String> worldNames,
+  Places places,
 ) {
   _name(name, path);
   final Map<String, Object?> map = _map(node, path);
@@ -826,6 +856,7 @@ Check _check(
     'virtual_mac_minutes',
     'also_in',
     'only_in',
+    'hardware',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -909,6 +940,7 @@ Check _check(
     virtualMacMinutes: _virtualMacMinutes(map, path),
     alsoIn: alsoIn,
     onlyIn: onlyIn,
+    hardware: _hardware(map, path, places),
   );
 }
 
@@ -1019,6 +1051,7 @@ World _world(
   Map<String, Check> checks,
   Set<String> rangeNames,
   bool hasDoc,
+  Places places,
 ) {
   final String path = 'worlds.$name';
   _name(name, path);
@@ -1049,7 +1082,7 @@ World _world(
   }
   final List<Factor> factors = <Factor>[
     for (final MapEntry<String, Object?> entry in factorsIn.entries)
-      _factor(entry.key, entry.value, '$path.factors.${entry.key}', own, rangeNames),
+      _factor(entry.key, entry.value, '$path.factors.${entry.key}', own, rangeNames, places),
   ];
   for (final Factor factor in factors) {
     _checkRange(factor, factors, '$path.factors.${factor.name}.range');
@@ -1272,6 +1305,7 @@ Factor _factor(
   String path,
   List<Check> own,
   Set<String> rangeNames,
+  Places places,
 ) {
   _name(name, path);
   final Map<String, Object?> map = _map(node, path);
@@ -1406,9 +1440,10 @@ Factor _factor(
     for (final MapEntry<String, Object?> entry in items.entries) {
       final String at = '$path.values.${entry.key}';
       final Map<String, Object?> info = _map(entry.value, at);
-      _only(info, at, const <String>{'title', 'keys', 'slowdown'});
+      _only(info, at, const <String>{'title', 'keys', 'slowdown', 'hardware'});
       _name(entry.key, at);
       final int? slowdown = _slow(info, at);
+      final Hardware? hardware = _hardware(info, at, places, claim: source == FactorSource.runner);
       final String title = info.containsKey('title')
           ? _safe(_string(info['title'], '$at.title'), '$at.title',
               templates: range != null)
@@ -1429,6 +1464,7 @@ Factor _factor(
                   of.value, '$keysAt.of.${of.key}', range != null),
           },
           slowdown: slowdown,
+          hardware: hardware,
         ));
       } else {
         values.add(FactorValue(
@@ -1438,6 +1474,7 @@ Factor _factor(
               ? _keys(stated, '$at.keys', range != null)
               : const <String, String>{},
           slowdown: slowdown,
+          hardware: hardware,
         ));
       }
     }

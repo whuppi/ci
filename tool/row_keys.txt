@@ -34,11 +34,15 @@ needs_key
 # screen is device or login, the screen a row needs in the macOS machine when no
 # other key says so, as a target that opens an app's window
 # (actions/capabilities/macos-vm/check_screen_key.sh); every Mac has its screen.
+# hardware is what the processor must be, as words the support tool writes
+# (`maker=intel speed=slow`), and hardware_prefer what is wished for (actions/hardware).
 # label is the system the row claims, the label of its runner on macOS
 # (tool/support_matrix/data/places.json), and virtual_mac the machine of that table
 # that runs the row in its place, empty for none; the support tool writes both.
 make
 args
+hardware
+hardware_prefer
 label
 virtual_mac
 timeout_minutes

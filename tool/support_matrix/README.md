@@ -582,6 +582,7 @@ A check that is not local also has these keys:
 | `permissions_why` | text | yes, with `permissions` | Why the rows hold each scope; written as a comment on the job's `permissions:` line. Errors: `a check that states permissions says why it needs each one`, `only a check with permissions has one`. |
 | `on_forks` | `true` or `false` | no; only with a `write` permission | The check's rows also run on a pull request from a fork. Without it a rows job with a write grant is dropped there. With it the job stays, GitHub lowers its token to read ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax): "if the workflow was triggered by a pull request event other than pull_request_target from a forked repository, and the Send write tokens to workflows from pull requests setting is not selected, the permissions are adjusted to change any write permissions to read only"). Rows with it are a job of their own, `rows-<class>-<grant>-on-forks`. Errors: `must be true or false`, `only a check with a write permission has one`. |
 | `no_virtual_mac` | one line | no | Why the check's rows never run in a virtual Mac ("Virtual Macs", below). Every row of the check stays on the hosted runner. Errors: `is empty; say why the check's rows cannot run in a machine`, `must be one line without a control character`. A check that no machine would take anyway is `stale-no-virtual-mac`. |
+| `hardware` | a map | no | What every row of the check asks of its processor ("Picking a runner by its hardware", above). |
 | `also_in`, `only_in` | list of workflow file names | no | The workflows of yours that the check's rows are written into: beside the checks, or in their place ("Rows in a workflow of yours", above). A check has one of the two and a world. Errors: `names at least one workflow`, `is not a workflow's file name`, `names a workflow twice`, `a check has also_in or only_in, not both`, `the check has no world, so no rows to write into a workflow`. |
 | `virtual_mac_minutes` | whole number above 0 | no | The limit in minutes of the check's rows in a machine, in place of the computed one. Errors: `must be a whole number of minutes above 0`. One that no row reads is `stale-virtual-mac-minutes`. |
 
@@ -642,6 +643,7 @@ The table loader reads a walk column too: its lines must be adjacent (`walk-gap`
 | `listed` | map with `by` and `of` | no | The flutter card whose `arch` lists this factor's values, chosen by the value of `by`, as `range` is. A value of an upstream or argued cell that its card does not list is `by-unlisted`. Refused with `from: check`. Errors: `must be a map with by and of`; `"x" is not a range of a flutter: card`, at the `of` value; `"y" is not a value of "by"`; `the world has no other factor "by"`. |
 | `bases` | list of value names | no | The values that are each a base choice of their own, for a factor the row chooses. It must hold the first value. Default: the first value alone. A row's class counts only the factors whose value is no base. Errors: `"x" is not a value of the factor`, `must hold the first value`, `has a duplicate value`, `only a factor the row chooses has bases`. For a `values_from` factor they are checked against the table's values, and each finding is `bad-table`. |
 | `slowdown` (a factor value) | whole number above 0 | no | How many times slower than a desk this value makes a row, such as a browser inside a phone simulator. It multiplies into the row's `slowdown` (see `slowdown`, the runner's key). Errors: `must be a whole number above 0`. |
+| `hardware` (a factor value) | a map | no | What a row on this value asks of its processor ("Picking a runner by its hardware", below). On a value of a factor from the runner, which is then found by the draw: no `prefer`, and no label's `at` states the value (`"x" is found by the draw; a label cannot promise it`). |
 | `staged` | `true` or `false` | no | A stage: one row per value, in the listed order, each on a fresh machine. The row of a value waits for the row of the value before it, at the same other values, and runs only when that one succeeded. Its value reaches the check as `ARG=value` in every row, the first value included. Like a walk it must be the last factor, and it is the walk's twin: a row `world/*` stands for one row per value. Each stage is its own rows job (`rows-<class>[-<grant>]-stage-<value>`) and a `tested` cell. Errors: `must be the last, the \`*\` cell stages it`, `is missing, a stage hands each value to the check through the factor's own arg`, `only a factor the row chooses stages`, `a factor walks or stages, not both`, `a staged factor lists its values, it reads no table`. |
 | `title_base` | `true` or `false` | no | Name the base value's title in row names too: the row on the base choice reads `Phone browser Safari on an iPhone` rather than `Phone browser`. The first value stays the base for the class computation. Only a factor the row chooses has a `title_base`. A `values_from` factor names its values without this key. |
 
@@ -728,6 +730,7 @@ A list of the CI rows, in the order of the generated `rows` jobs. Each entry is 
 | `cell` | text | yes | The id of the cell the row sits on. It may end in `*` at a table factor: `android/check-android-emulator/linux/*` is one row per value of the table, each classed by the table's class column and skipped when the table's runner column names another runner; on a table with `walk_by` and a runner the model marks `scarce`, it is one row per walk instead, each sitting on every cell of the walk (section 4, "Walks"). |
 | `runner` | text | yes | A key of `runners`. |
 | `timeout_minutes` | whole number | no | The row's timeout in minutes. Absent: the check's, plus its `inner_limit_seconds` sum (see `inner_limit_seconds`). Not a number: `rows[0].timeout_minutes: must be a whole number`. |
+| `hardware` | a map | no | What this row asks of its processor, joined with its check's and its values' ("Picking a runner by its hardware", above). |
 | `virtual_mac_minutes` | whole number above 0 | no | The row's limit in minutes in a machine, in place of the check's and the computed one ("Virtual Macs"). |
 | `no_virtual_mac` | one line | no | Why this row never runs in a virtual Mac, as a check's `no_virtual_mac` says it for all its rows. A row whose runner no machine stands for is `stale-no-virtual-mac`. A row line that names one value of a table takes that value out of the `*` row of the same runner, so one version of a walk can stay on the hosted runner. |
 | `roadmap` | one line | yes, on a row or a check with `no_virtual_mac` in a model whose `virtual_macs` is `true` | The text in the roadmap that names the work that would move the row into a machine. A line the roadmap no longer holds is `no-virtual-mac-roadmap`. With the switch on, a macOS row that no machine runs and that states no reason with its roadmap line is `no-virtual-mac`. |
@@ -746,6 +749,29 @@ The tool derives the rest of a row from its cell:
 - **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when a row on an earlier runner of `runners` has the same check and the same free values, on another runner. The base is the row on the first runner of `runners` that has them, so the order of `rows` never changes a class. Otherwise `base` when at most one free factor is off its base choice, and `pairwise` when more are. A value that the factor's `bases` names is not off base: with `bases: [chrome, firefox]` the floor of Firefox is one step from a base, as the floor of Chrome is. An `ahead` row never takes the place of the base row. A row on a cell that an argued rule with `rests_on` judges is `sample`: it tests what the argument assumes. A table factor's class column may make a line's row commoner than the computed class, never rarer (`bad-row-class`), and the `why` column says why.
 - **Arguments**: `ARG=value` for each free factor that has an `arg` and is off its base choice.
 - **Row keys**: those of the check, then those of each value of the cell, with templates filled in; the keys stay in the order they first appear. When the check and the values give one key more than one text, equal texts are one, and `true` together with one other text gives that text (the value names a specific build of what `true` asks for). Two different texts, neither of them `true`, and `false` with anything else, raise `key-conflict`.
+
+## Picking a runner by its hardware
+
+GitHub's runners of one label are not one machine: `ubuntu-24.04` is seven kinds of processor, and a row lands on whichever is free. `hardware` says what yours must be, or what you would rather have. It goes on a check, on a value of a factor, or on a row, and a row's ask is all of them together.
+
+```yaml
+hardware: { prefer: { speed: fast } }              # a fast one if it comes; never red for it
+hardware: { speed: fast }                          # a fast one, or red
+hardware: { maker: intel, prefer: { speed: fast } } # Intel for sure, rather fast
+hardware: { maker: amd, speed: slow }              # AMD and slow
+hardware: { has: [avx512f] }                       # an instruction set
+hardware: { has: [avx2], lacks: [avx512f] }        # the AVX2 path
+hardware: { model: "EPYC 7763" }                   # one model
+```
+
+- **A must** is everything outside `prefer`. The first step of the row holds the processor against it, before anything is fetched, and a row that does not meet it is red, naming what came. Run the job again for another runner.
+- **A wish** is everything inside `prefer`. It is said in the log and never makes a row red.
+- **`and`** is every trait written; **`or`** is a list inside one trait: `maker: [intel, amd]` or `model: ["8370C", "8573C"]` is one of them, and `has: [avx2, bmi2]` is all of them.
+- **`speed`** is a fact of a processor and the place the row runs in. ci measured the arm64 virtual Macs and x86Sim; elsewhere a must on `speed` is `hardware-unmeasured`. `fast` is under 1.5 times the fastest processor measured there, `slow` is 1.5 or more, and a processor ci did not measure there is neither.
+- **A value that comes from the runner** may carry `hardware`, which makes it found: no label states it, a row's cell names it, and the first step judges it. One value of that factor may carry none, which is "whatever comes". Write it so where a green row on other hardware would make the document say something untrue, as "the limits hold on a slow processor".
+- `support_matrix check` and `write` print, for each must on a drawn label, the share of GitHub's draws that meets it, and refuse one under 10 %.
+
+The words `has` and `lacks` take are the kernel's flag words, and the levels `x86-64-v3` and `x86-64-v4`, of the processors ci has seen.
 
 ## 5. Verdicts and problems
 
@@ -821,6 +847,12 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `no-verdict` | A cell has no verdict. | Add a row, or a rule. `suggest` lists rows. | `src/verdict.dart` |
 | `partial-support` | A call's data says a tracked browser has it only in part, and no exception covers the call. | Add an exception, or remove the call. | `src/calls.dart` |
 | `walk-gap` | A walk's lines in a `values_from` table are not adjacent: the lines carrying one value of the walk column are split by lines of another walk. A row runs its walk in the table's order, so a split walk means the machine comes back to it after moving on. | Move the lines together in the table file. | `src/tables.dart` |
+| `hardware-conflict` | Two of the check, a value and the row give one trait two values. | Give the trait one value. | `src/rows.dart` |
+| `hardware-rare` | Under 10 % of the counted draws meet the musts. | Ask for less, or take the row's claim off. | `src/hardware.dart` |
+| `hardware-not-drawn` | A must on a label whose processors are of another kind than any the table counted, such as a maker on an arm64 label. | Put the row on a drawn label, or take the must off. | `src/hardware.dart` |
+| `hardware-unmeasured` | A must on `speed` where ci measured none. | Ask in a place ci measured, or ask by `model`. | `src/hardware.dart` |
+| `hardware-short` | A wish on a row whose limit is under 30 minutes. | Take the wish off a short row. | `src/hardware.dart` |
+| `hardware-walk` | A walk that asks for hardware on a drawn label. | Take the ask off the walk. | `src/hardware.dart` |
 | `walk-base` | A row of a walk computes to the class `base`. A walk is never base, since its ends are rows of their own. | Type the lines of the walk a class other than `base` in the table's class column, with its `why`. | `src/rows.dart` |
 | `walk-not-scarce` | A `*` row over a walking table runs on a runner the model does not mark `scarce`, without a `walk_why`. Walking answers a machine shortage; state the reason it stands here, or let the values take rows of their own. | Add `walk_why` with the reason, or take `walk_by` out. | `src/rows.dart` |
 | `machine-key` | A row on a label that has a machine carries a key that boots one. | Take the key off; the run writes it. | `src/rows.dart` |

@@ -1061,7 +1061,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   _printProblems(problems);
-  for (final String notice in analysis.generated.notices) {
+  for (final String notice in <String>[...analysis.generated.notices, ...analysis.derived.notes]) {
     stdout.writeln('support: note: $notice');
   }
   if (problems.isEmpty) {
@@ -1484,7 +1484,7 @@ int _write(Model model, Map<String, String> runnerLabels) {
     File(unreadPath).deleteSync();
     stdout.writeln(unreadPath);
   }
-  for (final String notice in analysis.generated.notices) {
+  for (final String notice in <String>[...analysis.generated.notices, ...analysis.derived.notes]) {
     stdout.writeln('support: note: $notice');
   }
   return 0;

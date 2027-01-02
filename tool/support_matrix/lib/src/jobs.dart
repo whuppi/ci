@@ -4,6 +4,7 @@
 library;
 
 import 'permissions.dart';
+import 'hardware.dart';
 import 'types.dart';
 
 /// One generated job: the rows of one class, under one grant, walked or
@@ -341,6 +342,9 @@ List<String> _matrixFields(RunRow row, {bool release = false}) {
           : 'args: ${_either(row, "'${virtualMac.args.join(' ')}'", "'$args'")}',
     for (final MapEntry<String, String> c in keys.entries)
       '${c.key}: ${scalarOf(c.value)}',
+    // What actions/hardware holds the processor against.
+    if (!row.hardware.noMust) 'hardware: ${scalarOf(row.hardware.words())}',
+    if (row.hardware.prefer case final Hardware wish) 'hardware_prefer: ${scalarOf(wish.words())}',
     if (virtualMac == null) ...<String>[
       'timeout_minutes: ${row.timeoutMinutes}',
       'job_timeout_minutes: ${row.timeoutMinutes + reportMinutes}',

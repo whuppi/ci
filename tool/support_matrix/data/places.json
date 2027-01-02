@@ -35,9 +35,13 @@
   },
   "pace_by_key": { "x86sim": "x86sim" },
   "labels": {
-    "ubuntu-24.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64" },
+    "ubuntu-24.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64",
+      "drawn": true
+    },
     "ubuntu-24.04-arm": { "title": "ubuntu-arm64", "os": "linux", "cpu": "arm64" },
-    "ubuntu-26.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64" },
+    "ubuntu-26.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64",
+      "drawn": true
+    },
     "windows-2025-vs2026": { "title": "windows-x64", "os": "windows", "cpu": "x64" },
     "windows-11-arm": { "title": "windows-arm64", "os": "windows", "cpu": "arm64" },
     "macos-15": { "title": "macos-arm64", "os": "macos", "version": "15", "xcode": "16", "cpu": "arm64" },

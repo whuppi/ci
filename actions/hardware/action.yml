@@ -17,6 +17,18 @@ inputs:
     description: "The row key macos-vm: when it is set, the system is compared inside that machine and not here"
     required: false
     default: ''
+  hardware:
+    description: "What the processor must be (the row key hardware), as words such as maker=intel speed=slow, or empty"
+    required: false
+    default: ''
+  hardware-prefer:
+    description: "What is wished for (the row key hardware_prefer); never makes the row red"
+    required: false
+    default: ''
+  x86sim:
+    description: "The row key x86sim, which says what measured this row's speed"
+    required: false
+    default: 'false'
 
 runs:
   using: composite
@@ -26,13 +38,16 @@ runs:
       run: bash "$GITHUB_ACTION_PATH/machine.sh"
 
     # A host that cannot run the machine is red before anything is fetched.
-    - name: Check the processor against what the machine needs
-      if: runner.os == 'Linux' && (inputs.virtual-mac != '' || inputs.macos-vm != '')
+    - name: Check the processor against what the machine needs and the row asks
+      if: inputs.virtual-mac != '' || inputs.macos-vm != '' || inputs.hardware != '' || inputs.hardware-prefer != ''
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/judge_hardware.sh"
       env:
         ROW_VIRTUAL_MAC: ${{ inputs.virtual-mac }}
         ROW_MACOS_VM: ${{ inputs.macos-vm }}
+        ROW_HARDWARE: ${{ inputs.hardware }}
+        ROW_HARDWARE_PREFER: ${{ inputs.hardware-prefer }}
+        ROW_X86SIM: ${{ inputs.x86sim }}
 
     # A Mac that is not the system the row claims is red before anything is
     # installed. A row that runs in the macOS machine is compared inside it
