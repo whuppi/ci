@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: install_chrome.sh install_chrome_linux.sh
 # Proves install_chrome.sh offline, for each system. Nothing is downloaded and nothing
 # is installed outside a temporary folder: a stub stands in for the download
 # script (it serves archives the test builds), for the command that runs as
