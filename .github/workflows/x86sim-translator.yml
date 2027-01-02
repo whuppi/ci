@@ -1,0 +1,53 @@
+name: x86Sim's translator, built and published
+# Builds libarm64jit.so from this commit's pins (tool/versions.env), pushes it plain with its
+# licences, attests where it came from and fetches it back by its digest as a row does. It
+# prints the line for tool/versions.env. Only a person starts it: a push to the branch
+# publish/x86sim-translator, or by hand. It needs no secret.
+on:
+  workflow_dispatch:
+  push:
+    branches: [publish/x86sim-translator]
+permissions: {}
+# Two runs would push two archives of the same pins; the second waits.
+concurrency:
+  group: x86sim-translator
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  REPOSITORY: ghcr.io/whuppi/ci/x86sim-translator
+jobs:
+  translator:
+    name: "publish: x86Sim's translator"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read  # reads the commit whose pins are built
+      packages: write  # pushes the archive
+      id-token: write  # signs the attestation
+      attestations: write  # stores the attestation
+    env:
+      S: actions/capabilities/x86sim
+      MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+      MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free the disk
+        run: bash actions/capabilities/macos-vm/clear_disk.sh --keep-tools
+      - name: Build, with the translator's tests
+        run: bash "$S/build_translator.sh" "$RUNNER_TEMP/work" "$RUNNER_TEMP/translator"
+      - name: Push
+        id: push
+        run: RESULT_FILE="$GITHUB_OUTPUT" bash "$S/push_translator.sh" "$RUNNER_TEMP/translator" "$REPOSITORY:run-$GITHUB_RUN_ID"
+      - name: Say where it came from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REPOSITORY }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+      - name: Fetch it back as a row does, compare, and print the pin
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: bash "$S/fetch_back_translator.sh" "$RUNNER_TEMP/translator" "$REPOSITORY@$DIGEST"

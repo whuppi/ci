@@ -19,7 +19,8 @@
 #      and what the checks need in place of a Mac's programs: IOS_SIMULATOR_PLISTBUDDY
 #      (plistbuddy_stub.sh), PHONE_PS and LOST_PAGE_PS (phone_ps_stub.sh), and
 #      LOST_PAGE_SIGNAL=KILL and LOST_PAGE_REPORT (x86sim_lost_page.sh);
-#   4. prove_safari_page.sh of ios-simulator: Safari has loaded a page before the row runs.
+#   4. prove_safari_page.sh of ios-simulator: Safari has loaded a page before the row runs;
+#   5. check_translator.sh: what those processes have mapped is the pinned translator.
 #
 # Nothing here reads a Mac. There is no quiet-simulator step, and a failed row is not
 # followed by a report of how its page was lost: only the phone browser check names a
@@ -162,6 +163,9 @@ echo "x86sim: the host's load before the Safari proof: $(cut -d' ' -f1-3 "${X86S
 phase "proving that Safari loads a page"
 PATH="$stub:$PATH" IOS_SIMULATOR_UDID="$udid" bash "${X86SIM_PROVE:-$here/../ios-simulator/prove_safari_page.sh}" ||
   die "Safari on iOS $runtime did not load a page"
+
+# The page is up, so the processes that translate it run: they must have the pinned library.
+bash "$here/check_translator.sh" || die "the translator that runs is not the pinned one"
 
 phase "ready"
 echo "x86sim: iOS $runtime by x86Sim $X86SIM_VERSION on Linux, not Apple's simulator on a Mac"
