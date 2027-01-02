@@ -3,10 +3,10 @@
 # pull_request_target, so this file, its rows and its steps are the base branch's,
 # and it holds nothing but the key: the runner checks nothing out, each row's
 # virtual Mac fetches the pull request's tree by its commit, the token reads, and a
-# person approves the environment `outside` before any row starts
+# person approves the environment `strangers` before any row starts
 # (docs/ARCHITECTURE.md, "A stranger's rows that need the key"). The workflow lint
 # holds each of these.
-name: Rows with the image key
+name: A stranger's key rows
 
 on:
   pull_request_target:
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Takes the rows that need the key, and only for a pull request from outside.
+  # Takes the rows that need the key, and only for a stranger's pull request.
   plan:
     name: "plan: The run"
     runs-on: ubuntu-24.04
@@ -45,17 +45,17 @@ jobs:
         with:
           event: ${{ github.event_name }}
           base-ref: ${{ github.base_ref }}
-          outside-only: true
+          strangers-only: true
           variables: ${{ toJSON(vars) }}
           # support:begin runner-labels
           runner-labels: 'macos-15-intel>mac-15-intel ubuntu-24.04'
           # support:end runner-labels
 
-# support:begin outside-rows
+# support:begin strangers-rows
   rows-base-needs-key:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan]
-    environment: outside
+    environment: strangers
     if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-needs-key') }}
     permissions:
       contents: read  # reads the checkout the row runs in
@@ -82,7 +82,7 @@ jobs:
   rows-portability-needs-key:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan]
-    environment: outside
+    environment: strangers
     if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-needs-key') }}
     permissions:
       contents: read  # reads the checkout the row runs in
@@ -105,10 +105,10 @@ jobs:
           source-commit: ${{ github.event.pull_request.head.sha }}
           source-folder: ci
           source-prepare: bash ci/tool/ci/self_package.sh ci
-# support:end outside-rows
+# support:end strangers-rows
 
   gate:
-    name: "gate: Rows with the image key${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: A stranger's key rows${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
     # support:begin gate-needs
     needs: [plan, rows-base-needs-key, rows-portability-needs-key]
     # support:end gate-needs

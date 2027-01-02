@@ -188,18 +188,18 @@ fi
 # beside the others.
 target="$dir/target"
 mkdir -p "$target/.github/workflows"
-cat > "$target/.github/workflows/outside.yml" <<'YAML'
-name: Rows with the image key
+cat > "$target/.github/workflows/strangers.yml" <<'YAML'
+name: A stranger's key rows
 on:
   pull_request_target:
     branches: [main]
 jobs:
   gate:
-    name: "gate: Rows with the image key${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: A stranger's key rows${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
     steps:
       - run: echo gate
 YAML
-echo "gate: Rows with the image key into main" > "$dir/want-target"
+echo "gate: A stranger's key rows into main" > "$dir/want-target"
 names "$target" main > "$dir/got-target"
 expect "the gate of a pull_request_target workflow is required too" "$dir/want-target" "$dir/got-target"
 

@@ -5,9 +5,9 @@ row_keys: tool/row_keys.txt
 row_steps: .github/row-steps.yml
 doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
-generated: [.github/workflows/checks.yml, .github/workflows/outside.yml]
+generated: [.github/workflows/checks.yml, .github/workflows/strangers.yml]
 # The strangers\' workflow lays this repository's tree out as a package in the folder ci.
-outside_source: { folder: ci, prepare: bash ci/tool/ci/self_package.sh ci }
+strangers_source: { folder: ci, prepare: bash ci/tool/ci/self_package.sh ci }
 # The virtual Macs run the Mac rows of a run that names no switch, a fork's run among them.
 virtual_macs: true
 

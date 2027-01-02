@@ -137,11 +137,11 @@ String gateNeedsLine(String text, List<String> generatedIds) {
     if (!inJobs) {
       continue;
     }
-    if (line == '# support:begin rows' || line == '# support:begin outside-rows') {
+    if (line == '# support:begin rows' || line == '# support:begin strangers-rows') {
       inRows = true;
       continue;
     }
-    if (line == '# support:end rows' || line == '# support:end outside-rows') {
+    if (line == '# support:end rows' || line == '# support:end strangers-rows') {
       inRows = false;
       continue;
     }

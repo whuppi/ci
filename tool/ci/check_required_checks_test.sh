@@ -224,13 +224,13 @@ prod_check "prod that takes squash merges fails, naming the merge method" 1 squa
 # outside <trigger>: writes the workflow of that trigger.
 outside() {
   printf 'name: Outside\non:\n  %s:\njobs:\n  gate:\n    name: "gate: Outside"\n    steps:\n      - run: echo gate\n' "$1" \
-    > "$repo/.github/workflows/outside.yml"
+    > "$repo/.github/workflows/strangers.yml"
 }
 outside pull_request_target
 check "a pull_request_target gate that the base lacks needs no rule yet, and says so" 0 \
   "$(pages "$(page "$all" "$nff" "$del" "$pr0")")" \
   'check "gate: Outside" comes with a workflow that dev does not have yet'
-export FAKE_BASE="ci.yml pr.yml outside.yml"
+export FAKE_BASE="ci.yml pr.yml strangers.yml"
 check "once the base has the workflow, its gate needs the rule" 1 \
   "$(pages "$(page "$all" "$nff" "$del" "$pr0")")" \
   'check "gate: Outside" has no rule on dev: nobody must pass it'

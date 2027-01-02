@@ -878,7 +878,7 @@ class Model {
     this.docLink,
     this.probe,
     this.rowSteps,
-    this.outsideSource = (folder: '.', prepare: ''),
+    this.strangersSource = (folder: '.', prepare: ''),
     this.rowKeys,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
@@ -954,8 +954,8 @@ class Model {
   final String? rowSteps;
 
   /// Where a row of the strangers' workflow fetches the tree into, and the words
-  /// it runs there after the fetch (`outside_source`).
-  final ({String folder, String prepare}) outsideSource;
+  /// it runs there after the fetch (`strangers_source`).
+  final ({String folder, String prepare}) strangersSource;
 
   /// The path of the file that lists the row keys the row actions
   /// know, one per line, when the model names one.

@@ -799,7 +799,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   final List<Problem> stepProblems = <Problem>[
     ...roadmapProblems(model, roadmapText),
   ];
-  final String? ref = _outsideRef(model);
+  final String? ref = _strangersRef(model);
   final Generated generated = generateBlocks(
     model,
     derived.rows,
@@ -807,7 +807,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     _pubspecText(model),
     _rowStepsText(model, stepProblems),
     _systemReleases(),
-    ref == null ? '' : _outsideStepText(model, ref),
+    ref == null ? '' : _strangersStepText(model, ref),
   );
   final List<Problem> artifactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[
@@ -955,7 +955,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   problems.addAll(_releaseProblems(model));
-  problems.addAll(_outsideProblems(model, generated));
+  problems.addAll(_strangersProblems(model, generated));
   if (model.generated.isNotEmpty) {
     if (generated.rowJobs.isNotEmpty && !carried.contains('rows')) {
       problems.add(
@@ -1039,16 +1039,16 @@ String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
 /// contract is in `actions/plan`).
 const String planTablePath = 'tool/support.plan.json';
 
-/// The ref of whuppi/ci that the workflow with the block `outside-rows` calls its
+/// The ref of whuppi/ci that the workflow with the block `strangers-rows` calls its
 /// plan at, which its rows are written with; null when no generated file has both.
-String? _outsideRef(Model model) {
+String? _strangersRef(Model model) {
   for (final String path in model.generated) {
     final File file = File(path);
     if (!file.existsSync()) {
       continue;
     }
     final String text = file.readAsStringSync();
-    if (blocksIn(text).containsKey('outside-rows')) {
+    if (blocksIn(text).containsKey('strangers-rows')) {
       final RegExpMatch? use =
           RegExp(r'uses:\s+whuppi/ci/actions/plan@(\S+)').firstMatch(text);
       if (use != null) {
@@ -1062,8 +1062,8 @@ String? _outsideRef(Model model) {
 /// The one step of every job of the strangers' workflow: the row, with the key
 /// where the row says it needs it and the pull request's head fetched in the
 /// machine by its commit.
-String _outsideStepText(Model model, String ref) {
-  final ({String folder, String prepare}) source = model.outsideSource;
+String _strangersStepText(Model model, String ref) {
+  final ({String folder, String prepare}) source = model.strangersSource;
   final String lines = <String>[
     if (source.folder != '.') '    source-folder: ${source.folder}',
     if (source.prepare.isNotEmpty) '    source-prepare: ${source.prepare}',
@@ -1078,10 +1078,10 @@ String _outsideStepText(Model model, String ref) {
 }
 
 /// The problems of the strangers' road: with the switch on and rows that need the
-/// image key, one generated workflow carries the blocks `outside-rows`,
+/// image key, one generated workflow carries the blocks `strangers-rows`,
 /// `runner-labels` and `gate-needs`, and calls the plan of whuppi/ci. Without it a
 /// fork's pull request would never run those rows.
-List<Problem> _outsideProblems(Model model, Generated generated) {
+List<Problem> _strangersProblems(Model model, Generated generated) {
   final List<String> carriers = <String>[];
   for (final String path in model.generated) {
     final File file = File(path);
@@ -1089,7 +1089,7 @@ List<Problem> _outsideProblems(Model model, Generated generated) {
       continue;
     }
     final Set<String> names = blocksIn(file.readAsStringSync()).keys.toSet();
-    if (!names.contains('outside-rows')) {
+    if (!names.contains('strangers-rows')) {
       continue;
     }
     carriers.add(path);
@@ -1097,28 +1097,28 @@ List<Problem> _outsideProblems(Model model, Generated generated) {
       if (!names.contains(needed)) {
         return <Problem>[
           Problem(
-            'bad-outside-block',
-            '$path: holds the block outside-rows and no $needed block; add its marker lines',
+            'bad-strangers-block',
+            '$path: holds the block strangers-rows and no $needed block; add its marker lines',
           ),
         ];
       }
     }
   }
-  if (generated.outsideJobs.isEmpty) {
+  if (generated.strangersJobs.isEmpty) {
     return const <Problem>[];
   }
   if (carriers.isEmpty) {
     return <Problem>[
       Problem(
-        'bad-outside-block',
-        'rows need the image key and no generated workflow carries the block outside-rows, so a pull request from a fork would never run them',
+        'bad-strangers-block',
+        'rows need the image key and no generated workflow carries the block strangers-rows, so a pull request from a fork would never run them',
       ),
     ];
   }
-  if (_outsideRef(model) == null) {
+  if (_strangersRef(model) == null) {
     return <Problem>[
-      Problem('bad-outside-block',
-          'the workflow with the block outside-rows calls no whuppi/ci/actions/plan, whose ref its rows are written with'),
+      Problem('bad-strangers-block',
+          'the workflow with the block strangers-rows calls no whuppi/ci/actions/plan, whose ref its rows are written with'),
     ];
   }
   return const <Problem>[];
@@ -1175,12 +1175,12 @@ Map<String, String> _blocksFor(String text, Generated generated) =>
       ...generated.blocks,
       if (blocksIn(text).keys.any((String name) => name.startsWith('release-')))
         'runner-labels': generated.releaseRunnerLabels,
-      if (blocksIn(text).containsKey('outside-rows'))
-        'runner-labels': generated.outsideRunnerLabels,
+      if (blocksIn(text).containsKey('strangers-rows'))
+        'runner-labels': generated.strangersRunnerLabels,
       'gate-needs': gateNeedsLine(text, <String>[
         for (final RowJob job
-            in blocksIn(text).containsKey('outside-rows')
-                ? generated.outsideJobs
+            in blocksIn(text).containsKey('strangers-rows')
+                ? generated.strangersJobs
                 : generated.rowJobs)
           job.id,
       ]),
@@ -1350,7 +1350,7 @@ int _write(Model model, Map<String, String> runnerLabels) {
     ...analysis.derived.problems,
     ...analysis.generated.problems,
     ..._releaseProblems(model),
-    ..._outsideProblems(model, analysis.generated),
+    ..._strangersProblems(model, analysis.generated),
   ];
   final Map<String, String> changed = <String, String>{};
   for (final String path in model.generated) {

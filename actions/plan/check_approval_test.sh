@@ -29,17 +29,17 @@ run() {
   : > "$dir/calls"
   env PATH="$dir/bin:$PATH" CALLS="$dir/calls" FILE="$dir/reviews.yml" REPOSITORY=whuppi/ci \
     BASE_SHA=abc CHECK_ENVIRONMENTS="$dir/compare.sh" "$@" \
-    bash "$here/check_approval.sh" outside > "$dir/out" 2>&1 || code=$?
+    bash "$here/check_approval.sh" strangers > "$dir/out" 2>&1 || code=$?
   [ "$code" = "$want" ] || fail "exit $code, expected $want: $(cat "$dir/out")"
 }
 
-run 0 'environments:\n  outside: { reviewers: [a] }\n'
+run 0 'environments:\n  strangers: { reviewers: [a] }\n'
 grep -F "contents/.github/reviews.yml?ref=abc" "$dir/calls" > /dev/null || fail "the base commit's file was not read"
-grep -F "compare --only outside" "$dir/calls" > /dev/null || fail "GitHub was not compared"
+grep -F "compare --only strangers" "$dir/calls" > /dev/null || fail "GitHub was not compared"
 ok "a list of reviewers is compared with GitHub, from the base commit's file"
-run 3 'environments:\n  outside: { reviewers: [a] }\n' ANSWER=3
+run 3 'environments:\n  strangers: { reviewers: [a] }\n' ANSWER=3
 ok "the comparison's answer is the script's"
-for text in 'environments:\n  outside: { reviewers: none, why: x }\n' 'environments:\n  outside: { reviewers: [] }\n' 'environments:\n  release: { reviewers: [a] }\n'; do
+for text in 'environments:\n  strangers: { reviewers: none, why: x }\n' 'environments:\n  strangers: { reviewers: [] }\n' 'environments:\n  release: { reviewers: [a] }\n'; do
   run 1 "$text"
   if grep compare "$dir/calls" > /dev/null; then fail "a file with no reviewers reached the comparison"; fi
 done

@@ -347,24 +347,24 @@ void main() {
           places: places);
       final Generated on = generated(keyed('virtual_macs: true'));
       expect(on.rowJobs.single.id, 'rows-base-needs-key');
-      expect(on.outsideJobs.map((RowJob j) => j.id), <String>['rows-base-needs-key']);
-      expect(on.blocks['outside-rows'], contains('    environment: outside\n'));
-      expect(on.outsideRunnerLabels, "runner-labels: 'old>keyed'\n");
+      expect(on.strangersJobs.map((RowJob j) => j.id), <String>['rows-base-needs-key']);
+      expect(on.blocks['strangers-rows'], contains('    environment: strangers\n'));
+      expect(on.strangersRunnerLabels, "runner-labels: 'old>keyed'\n");
       final Generated off = generated(keyed(''));
       expect(off.rowJobs.single.id, 'rows-base');
-      expect(off.outsideJobs, isEmpty);
+      expect(off.strangersJobs, isEmpty);
     });
 
     test('the tree of a stranger\'s row goes to one folder, with words and no shell', () {
-      expect(model('outside_source: { folder: ci, prepare: bash ci/x.sh ci }').outsideSource,
+      expect(model('strangers_source: { folder: ci, prepare: bash ci/x.sh ci }').strangersSource,
           (folder: 'ci', prepare: 'bash ci/x.sh ci'));
-      expect(model('').outsideSource, (folder: '.', prepare: ''));
+      expect(model('').strangersSource, (folder: '.', prepare: ''));
       for (final String bad in <String>[
-        'outside_source: { folder: a/b }',
-        'outside_source: { folder: .. }',
-        'outside_source: { prepare: "a && b" }',
-        'outside_source: { prepare: "a  b" }',
-        'outside_source: { words: x }',
+        'strangers_source: { folder: a/b }',
+        'strangers_source: { folder: .. }',
+        'strangers_source: { prepare: "a && b" }',
+        'strangers_source: { prepare: "a  b" }',
+        'strangers_source: { words: x }',
       ]) {
         expect(() => model(bad), throwsA(isA<FormatException>()), reason: bad);
       }

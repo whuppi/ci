@@ -183,8 +183,8 @@ key_line() {
 # rows_lines <file>: the number of every line between the rows markers, one per line.
 rows_lines() {
   awk '
-    /^[[:space:]]*# support:end (outside-)?rows[[:space:]]*$/ { inblock = 0; next }
-    /^[[:space:]]*# support:begin (outside-)?rows[[:space:]]*$/ { inblock = 1; next }
+    /^[[:space:]]*# support:end (strangers-)?rows[[:space:]]*$/ { inblock = 0; next }
+    /^[[:space:]]*# support:begin (strangers-)?rows[[:space:]]*$/ { inblock = 1; next }
     inblock { print NR }
   ' "$1"
 }
@@ -974,7 +974,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   json="$(yq -o=json '.' "$f" 2>/dev/null)" || continue
   jq -e '(.on // {}) | if type == "object" then has("pull_request_target") elif type == "array" then index("pull_request_target") != null else . == "pull_request_target" end' <<<"$json" >/dev/null || continue
   jq -e '[.jobs // {} | .[] | (.steps // [])[] | (.uses // "") | select(test("actions/row(-setup|-run)?(@|$)"))] | length > 0' <<<"$json" >/dev/null ||
-    grep -qE '^[[:space:]]*# support:begin outside-rows[[:space:]]*$' "$f" || continue
+    grep -qE '^[[:space:]]*# support:begin strangers-rows[[:space:]]*$' "$f" || continue
   # Captured first: a check that did not run is a finding, never a pass.
   if ! found="$(jq -r --argjson reviews "$reviews" '
     (.permissions // null) as $top

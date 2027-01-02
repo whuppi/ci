@@ -1513,7 +1513,7 @@ on:
     branches: [main]'
 sha=0123456789abcdef0123456789abcdef01234567
 road_job="  rows:
-    environment: outside
+    environment: strangers
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -1526,7 +1526,7 @@ road_job="  rows:
 repo="$work/road"
 new_repo "$repo"
 mkdir -p "$repo/.github"
-printf 'environments:\n  outside: { reviewers: [someone] }\n  open: { reviewers: none, why: x }\n' > "$repo/.github/reviews.yml"
+printf 'environments:\n  strangers: { reviewers: [someone] }\n  open: { reviewers: none, why: x }\n' > "$repo/.github/reviews.yml"
 workflow "$repo" x.yml "$road_on" "$road_job"
 lint "$repo"
 clean "$(road_section "$out")" "a road that holds nothing"
@@ -1553,8 +1553,8 @@ road "a row with no source is refused" "is not the pull request" '/source-commit
 road "a typed commit is refused" "is not the pull request" 's|source-commit: .*|source-commit: ${{ github.sha }}|'
 road "a rows job with no permissions map is refused" "states no permissions map" '/permissions:/,+1d'
 road "a job that reads the key and names no environment is refused" "reads the secret MACOS_VM_IMAGE_KEY and names no environment" '/environment:/d'
-road "an environment with no reviewers is refused" "states with no list of reviewers" 's|environment: outside|environment: open|'
-road "an environment that the file does not state is refused" "states with no list of reviewers" 's|environment: outside|environment: other|'
+road "an environment with no reviewers is refused" "states with no list of reviewers" 's|environment: strangers|environment: open|'
+road "an environment that the file does not state is refused" "states with no list of reviewers" 's|environment: strangers|environment: other|'
 workflow "$repo" x.yml "${road_on#permissions: \{\}
 }" "$road_job"
 lint "$repo"

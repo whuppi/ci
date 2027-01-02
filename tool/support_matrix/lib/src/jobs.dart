@@ -198,11 +198,11 @@ Map<String, String> permissionsOf(RowJob job) {
 }
 
 /// The environment whose approval holds the jobs of the strangers' workflow.
-const String outsideEnvironment = 'outside';
+const String strangersEnvironment = 'strangers';
 
 /// The jobs of the strangers' workflow among [jobs]: those whose rows need the
 /// image key and no grant that writes, since a fork's token only reads.
-List<RowJob> outsideJobsOf(List<RowJob> jobs) => <RowJob>[
+List<RowJob> strangersJobsOf(List<RowJob> jobs) => <RowJob>[
       for (final RowJob job in jobs)
         if (job.needsKey && !job.sameRepository) job,
     ];

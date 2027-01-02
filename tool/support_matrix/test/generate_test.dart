@@ -65,7 +65,7 @@ void main() {
       expect(generated.problems, isEmpty);
       expect(generated.blocks.keys, <String>[
         'rows',
-        'outside-rows',
+        'strangers-rows',
         'runner-labels',
         'fast',
         'make-check',

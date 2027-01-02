@@ -119,7 +119,7 @@ said="$(env -i PATH="$PATH" TABLE="$dir/table.json" CLASSES='["base"]' "${pr_sam
 echo "ok: a run that starts no release says nothing"
 
 # --- the strangers' road ------------------------------------------------------
-target=(EVENT=pull_request_target REPOSITORY=whuppi/ci OUTSIDE=true)
+target=(EVENT=pull_request_target REPOSITORY=whuppi/ci STRANGERS=true)
 check "the strangers' workflow takes the rows that need the key, of every class, for a fork" \
   '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci HOLDS_KEY=true
 check "and for a pull request of Dependabot, which holds no key" \
@@ -128,7 +128,7 @@ check "none for a pull request of this repository, whose own run held the key" \
   '[]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci PR_AUTHOR=ann HOLDS_KEY=true
 check "the plan of a stranger's run holds no key, and takes the rows all the same" \
   '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci
-check "an OUTSIDE that is neither true nor false is refused" error CLASSES='[]' OUTSIDE=yes
+check "an STRANGERS that is neither true nor false is refused" error CLASSES='[]' STRANGERS=yes
 left="$(env -i PATH="$PATH" TABLE="$dir/table.json" CLASSES='["floor"]' "${pr_fork[@]}" bash "$here/jobs.sh" 2>&1 >/dev/null)"
 case "$left" in
   *"0 rows"*) echo "FAIL: $left" >&2; exit 1 ;;

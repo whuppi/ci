@@ -19,14 +19,14 @@ class Generated {
       this.planTable = '',
       this.notices = const <String>[],
       this.releaseRunnerLabels = '',
-      this.outsideJobs = const <RowJob>[],
-      this.outsideRunnerLabels = ''});
+      this.strangersJobs = const <RowJob>[],
+      this.strangersRunnerLabels = ''});
 
-  /// The jobs of the block `outside-rows`, the strangers' road.
-  final List<RowJob> outsideJobs;
+  /// The jobs of the block `strangers-rows`, the strangers' road.
+  final List<RowJob> strangersJobs;
 
-  /// The `runner-labels` block of the file that holds the block `outside-rows`.
-  final String outsideRunnerLabels;
+  /// The `runner-labels` block of the file that holds the block `strangers-rows`.
+  final String strangersRunnerLabels;
 
   /// The `runner-labels` block of a file that holds release rows: the labels
   /// of those rows.
@@ -69,7 +69,7 @@ Generated generateBlocks(
   String? pubspec,
   String rowSteps = '',
   SystemReleases systemReleases = const SystemReleases(<String, List<SystemRelease>>{}, <ArchEnd>[]),
-  String outsideSteps = '',
+  String strangersSteps = '',
 ]) {
   final List<Problem> problems = <Problem>[];
   final List<Check> notInCheck = <Check>[
@@ -81,9 +81,9 @@ Generated generateBlocks(
     for (final RunRow row in rows)
       if (row.atRelease != AtRelease.only) row,
   ], virtualMacs: model.virtualMacs);
-  final List<RowJob> outside =
-      model.virtualMacs ? outsideJobsOf(jobs) : const <RowJob>[];
-  final List<String> outsideLabels = runnerKeysOf(outside).toList()..sort();
+  final List<RowJob> strangers =
+      model.virtualMacs ? strangersJobsOf(jobs) : const <RowJob>[];
+  final List<String> strangersLabels = runnerKeysOf(strangers).toList()..sort();
   final Map<String, List<RunRow>> released = <String, List<RunRow>>{};
   for (final RunRow row in rows) {
     if (row.atRelease != null) {
@@ -141,8 +141,8 @@ Generated generateBlocks(
   final List<String> labels = runnerKeysOf(jobs).toList()..sort();
   return Generated(<String, String>{
     'rows': rowJobsText(jobs, rowSteps),
-    'outside-rows':
-        rowJobsText(outside, outsideSteps, environment: outsideEnvironment),
+    'strangers-rows':
+        rowJobsText(strangers, strangersSteps, environment: strangersEnvironment),
     for (final MapEntry<String, List<RunRow>> e in released.entries)
       'release-${e.key}': releaseRowsText(e.value),
     'runner-labels': "runner-labels: '${labels.join(' ')}'\n",
@@ -160,8 +160,8 @@ Generated generateBlocks(
       planTable: planTableJson(jobs, virtualMacs: model.virtualMacs),
       notices: hostedNotices(rows),
       releaseRunnerLabels: "runner-labels: '${releaseLabels.join(' ')}'\n",
-      outsideJobs: outside,
-      outsideRunnerLabels: "runner-labels: '${outsideLabels.join(' ')}'\n");
+      strangersJobs: strangers,
+      strangersRunnerLabels: "runner-labels: '${strangersLabels.join(' ')}'\n");
 }
 
 /// The last line of the `readme` block for a model with `doc_link`: a link to

@@ -133,7 +133,7 @@ So a repository has two workflows with a gate, and a third when its rows need th
 | Workflow | Started by | Judges | Gate on a pull request into `dev` |
 |---|---|---|---|
 | the checks workflow | a push to the pull request, a reopen; a schedule; a person | the tree: the static jobs and every row of the classes the plan takes | `gate: Checks into dev` |
-| the strangers' workflow, on `pull_request_target` ([below](#a-strangers-rows-that-need-the-key)) | a push to the pull request, a reopen | the rows that need the image key, of a pull request from a fork or from Dependabot; none for any other | `gate: Rows with the image key into dev` |
+| the strangers' workflow, on `pull_request_target` ([below](#a-strangers-rows-that-need-the-key)) | a push to the pull request, a reopen | the rows that need the image key, of a pull request from a fork or from Dependabot; none for any other | `gate: A stranger's key rows into dev` |
 | the pull request workflow, which calls `pull-request.yml` | a push to the pull request, a reopen, an edit of the title, the body or the base branch | the pull request: its title, the authors of its commits, its two branches, the rules of its base | `gate: Pull request into dev` |
 
 - **An edit starts the pull request workflow alone.** It changes nothing a row reads, so it starts no run of the checks workflow, and no run of the checks workflow takes fewer classes than the pull request's base and labels ask for.
@@ -167,13 +167,13 @@ A row in a virtual machine runs the package's code, so nothing of the machine's 
 
 ### A stranger's rows that need the key
 
-A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`outside.yml`, its one step written by the tool), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork or from Dependabot. It never moves one to a hosted Mac, and a pull request of this repository whose own run holds no key is red, since a green gate would stand for rows that no run ran, and a run of it without the key is red.
+A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`strangers.yml`, its one step written by the tool), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork or from Dependabot. It never moves one to a hosted Mac, and a pull request of this repository whose own run holds no key is red, since a green gate would stand for rows that no run ran, and a run of it without the key is red.
 
 Its safety rests on the job holding nothing else, not on the machine's wall alone:
 
 - **The runner never holds the tree.** No checkout. The machine fetches the head commit from this repository (`refs/pull/<n>/head` of a fork's pull request is there) by its forty hex digits, with its submodules, and deletes the unread files there (`macos-vm/guest_fetch.sh`). A row that names a source must run in a macOS virtual machine (`tool/ci/check_source.sh`).
 - **One secret, a token that reads.** The image key is in the environment of the setup steps of the approved rows jobs alone; the plan and the gate, which nobody approves, hold no secret.
-- **A person approves it.** The rows' jobs name the environment `outside`, which has a reviewer and no secret (`.github/reviews.yml`). The plan job is red when GitHub holds no reviewer for it. GitHub's approval of outside contributors does not hold this trigger, so without it anyone could start a machine for hours.
+- **A person approves it.** The rows' jobs name the environment `strangers`, which has a reviewer and no secret (`.github/reviews.yml`). The plan job is red when GitHub holds no reviewer for it. GitHub's approval of outside contributors does not hold this trigger, so without it anyone could start a machine for hours.
 - **The lint holds each of these** (`tool/lint_workflows.sh`, the strangers' road), and `.github/zizmor.yml` allows the trigger for this one file.
 
 Both gates are required for every pull request; on the one pull request that adds the workflow, `Required checks` asks for no rule yet (`tool/ci/check_required_checks.sh`), and the ruleset is applied right after its merge. One cost: the rows are the base branch's, so a stranger's change to an Intel row's own line in `tool/support.yaml` is tried only after the merge.
