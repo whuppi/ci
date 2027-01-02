@@ -24,11 +24,19 @@ printf 'a: [1\nb: 2\n' > "$dir/broken.yml"
 if python3 "$here/parse_yaml.py" "$dir/broken.yml" > /dev/null 2>&1; then fail "a file that does not parse passed"; fi
 ok "a file that does not parse is red"
 mkdir "$dir/act"
-# shellcheck disable=SC2016  # an expression of GitHub's, not the shell's
-printf 'inputs:\n  one:\n    description: d\nruns:\n  steps:\n    # inputs.comment is no reading\n    - run: echo ${{ inputs.one }}\n' > "$dir/act/action.yml"
+cat > "$dir/act/action.yml" <<'YAML'
+inputs:
+  one:
+    description: d
+runs:
+  steps:
+    # inputs.comment is no reading
+    - run: echo ${{ inputs.one }}
+YAML
 python3 "$here/parse_yaml.py" "$dir/act/action.yml" > /dev/null || fail "a declared input was refused"
-# shellcheck disable=SC2016  # an expression of GitHub's, not the shell's
-printf '    - run: echo ${{ inputs.two }}\n' >> "$dir/act/action.yml"
+cat >> "$dir/act/action.yml" <<'YAML'
+    - run: echo ${{ inputs.two }}
+YAML
 if python3 "$here/parse_yaml.py" "$dir/act/action.yml" > "$dir/out" 2>&1; then fail "an input nobody declares passed"; fi
 grep "reads inputs.two, which it does not declare" "$dir/out" > /dev/null || fail "the error names no input: $(cat "$dir/out")"
 ok "an input that is read and not declared is red"
