@@ -102,7 +102,6 @@ runs:
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../../tool/ci/check_source.sh"
       env:
-        ROW_SOURCE_REPOSITORY: ${{ inputs.source-repository }}
         ROW_SOURCE_COMMIT: ${{ inputs.source-commit }}
         ROW_SOURCE_FOLDER: ${{ inputs.source-folder }}
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}

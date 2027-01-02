@@ -171,7 +171,7 @@ jobs:
         shell: bash
         run: |
           git ls-files 'actions/*/action.yml' 'actions/*/*/action.yml' \
-            | xargs python3 -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]; print("YAML parse OK (%d action files)" % (len(sys.argv) - 1))'
+            | xargs python3 tool/ci/parse_yaml.py
 
   internal-refs-are-main:
     name: "static: Internal refs are @main"

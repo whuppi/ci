@@ -189,7 +189,6 @@ runs:
         INPUTS_MACOS_VM_DIR: ${{ inputs.macos-vm-dir }}
         ARGS_FILE: ${{ runner.temp }}/make-args.txt
         INPUTS_ENV_FILE: ${{ inputs.env-file }}
-        ROW_SOURCE_REPOSITORY: ${{ inputs.source-repository }}
         ROW_SOURCE_REPOSITORY: ${{ github.repository }}
         ROW_SOURCE_COMMIT: ${{ inputs.source-commit }}
         ROW_SOURCE_FOLDER: ${{ inputs.source-folder }}

@@ -139,11 +139,9 @@ lint-shell:
 lint-actions:
 	@files=$$(git ls-files -co --exclude-standard '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml' | while IFS= read -r f; do [ -f "$$f" ] && echo "$$f"; done); \
 	if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1; then \
-	  python3 -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]; print("YAML parse: OK (%d files)" % (len(sys.argv)-1))' $$files; \
-	elif command -v yq >/dev/null 2>&1; then \
-	  for f in $$files; do yq -e '.' "$$f" >/dev/null || exit 1; done; echo "YAML parse: OK (yq)"; \
+	  python3 tool/ci/parse_yaml.py $$files; \
 	else \
-	  echo "cannot parse the YAML: no python3 with yaml and no yq (brew install yq / snap install yq)" >&2; exit 1; \
+	  echo "cannot parse the YAML: python3 has no yaml module (pip install pyyaml)" >&2; exit 1; \
 	fi
 	@command -v actionlint >/dev/null 2>&1 || { echo "cannot run actionlint: it is not installed (brew install actionlint)" >&2; exit 1; }
 	@actionlint -color && echo "actionlint: OK"
