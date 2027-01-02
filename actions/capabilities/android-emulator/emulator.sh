@@ -38,12 +38,15 @@
 # The limits of a phone that boots with no accelerator (INPUTS_ACCEL=none) take the
 # place of the usual ones; the wait for the input focus needs no wider one, at most 6
 # seconds. Measured in the x64 macOS machine: boot_completed after 368 to 878 seconds
-# (a Xeon 6975P-C the fastest, an EPYC 7763 the slowest), then at most 68 seconds to
-# settle and 293 for the broadcasts. No run has timed one adb call or a browser's page,
-# so those two limits are wide guesses.
+# (a Xeon 6975P-C the fastest, an EPYC 7763 the slowest) and at most 293 for the
+# broadcasts. The settling took at most 91 seconds where it ended, and once on the
+# 7763 had not ended after 614; the row has about 44 minutes left for the phone
+# there, and the phone is booted once, so the settling gets the room the boot and
+# the broadcasts leave. No run has timed one adb call or a browser's page, so those
+# two limits are wide guesses.
 : "${ANDROID_EMULATOR_SOFTWARE_BOOT_LIMIT:=1800}"    # seconds to boot_completed
 : "${ANDROID_EMULATOR_SOFTWARE_ADB_LIMIT:=300}"      # one adb call; not measured
-: "${ANDROID_EMULATOR_SOFTWARE_SETTLE_LIMIT:=600}"   # the services, settings and package manager answer
+: "${ANDROID_EMULATOR_SOFTWARE_SETTLE_LIMIT:=1200}"  # the services, settings and package manager answer
 : "${ANDROID_EMULATOR_SOFTWARE_IDLE_LIMIT:=900}"     # the broadcasts of the boot are delivered
 : "${ANDROID_EMULATOR_SOFTWARE_PAGE_LIMIT:=1800}"    # the browser loads a page; not measured
 set -uo pipefail
@@ -212,6 +215,15 @@ prepare() {
   adb_ shell settings put global animator_duration_scale 0.0 || return 1
 }
 
+never_settled() {  # never_settled <words>: the phone is given up on, with what it and the emulator said
+  echo "::error::android-emulator: $1" >&2
+  tail -40 "$TMP/emulator-stdout.log"
+  why_not_settled
+  adb_log_report
+  stop
+  exit 1
+}
+
 cmd="${1:-}"
 case "$cmd" in
   snapshot)
@@ -240,13 +252,17 @@ case "$cmd" in
     if ! settle; then
       # Nothing has run yet: a resumed snapshot that never settles is the
       # emulator's fault, so the same boot is never tried twice. A cold boot
-      # ignores the snapshot.
+      # ignores the snapshot. With no accelerator there is no snapshot, and the
+      # second boot would be the first again, paid out of the same row's time.
+      if [ "${INPUTS_ACCEL:-}" = none ]; then
+        never_settled "the emulator did not settle; with no accelerator the boot was cold already, so it is not booted again"
+      fi
       echo "::warning::the emulator did not settle; booting once more, cold"
       tail -40 "$TMP/emulator-stdout.log"
       stop
       adb_log_mark "the emulator was started"
       launch -no-snapshot
-      settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; adb_log_report; stop; exit 1; }
+      settle || never_settled "the emulator did not settle on a cold boot either"
     fi
     adb_log_mark "the phone had settled"
     prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; why_no_input; adb_log_report; stop; exit 1; }
