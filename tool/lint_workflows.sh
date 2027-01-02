@@ -100,8 +100,8 @@
 #  20. the strangers' road holds nothing — a workflow on pull_request_target with
 #        rows checks nothing out and brings no tree onto the runner, reads no
 #        secret but the image key and GITHUB_TOKEN, grants no write, uses only
-#        whuppi/ci's and pinned actions, names an environment on every rows job,
-#        and gives every row the pull request's head for its machine to fetch.
+#        whuppi/ci's and pinned actions, names an environment with reviewers on
+#        every rows job, and gives every row the pull request's head.
 #  19. a Mac job is a row the model writes — no label of the claimed system of
 #        the tool's data/places.json is a runs-on, a matrix runner or a choice or
 #        default of a runner input outside a support:begin block, in an
@@ -960,13 +960,9 @@ done
 end_section "no Mac label is written by hand"
 
 # ── 20. the strangers' road holds nothing ─────────────────────────────
-# A workflow on pull_request_target that runs rows runs a stranger's code beside
-# the organization's image key, in a virtual Mac that fetches the tree itself. Its
-# safety is that the job holds nothing else: the runner checks nothing out, one
-# secret, read by a job whose environment a person approves and by no other, no
-# permission beyond what a job writes out as a map, none of them write, pinned
-# actions, an approval on every rows job, and every row's machine fetches the
-# pull request's head.
+# Why each is asked: docs/ARCHITECTURE.md, "A stranger's rows that need the key".
+# The checks of the text are a net for mistakes, not a wall: a curl of a tarball
+# passes. The wall is that the job the support tool writes has one step.
 begin "a workflow on pull_request_target with rows holds nothing but the image key"
 reviews='{}'
 [ -f .github/reviews.yml ] && reviews="$(yq -o=json '.' .github/reviews.yml 2>/dev/null || echo '{}')"

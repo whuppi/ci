@@ -167,7 +167,11 @@ A row in a virtual machine runs the package's code, so nothing of the machine's 
 
 ### A stranger's rows that need the key
 
-A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`strangers.yml`, its one step written by the tool), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork. It never moves one to a hosted Mac, and a pull request of this repository whose own run holds no key is red, since a green gate would stand for rows that no run ran, and a run of it without the key is red.
+A stranger here is a pull request from a fork, one of a member of the organization who works from a fork among them. A fork gets no secret, so its own run cannot open an encrypted macOS image: its plan leaves those rows out and says so.
+
+The road exists to replace a dangerous habit. Without a safe way to run them, a maintainer tries a stranger's Intel change by pushing the stranger's branch into the repository, and then the stranger's workflow file and tree run on the runner beside every secret.
+
+The rows run in a third workflow the support tool writes (`strangers.yml`), on `pull_request_target`: the workflow, the row list and the one step are the base branch's, and the plan takes those rows for a pull request from a fork alone. It never moves one to a hosted Mac, and a run of it without the key is red. A pull request of this repository whose own run holds no key is red too, since a green gate would stand for rows that no run ran. On such a pull request the gate of this workflow is green and ran nothing: a required check has one fixed name, so its name cannot say so, and the plan's notice does.
 
 Its safety rests on the job holding nothing else, not on the machine's wall alone:
 
@@ -177,7 +181,9 @@ Its safety rests on the job holding nothing else, not on the machine's wall alon
 - **No row with a phone on the runner.** The phone's emulator runs outside the closed user, and the machine drives it by adb, which is a shell on it: through it a guest would reach the runner's loopback and the cloud's addresses. Such rows are left out and the plan says how many; a phone booted with no accelerator boots inside the machine and stays.
 - **The lint holds each of these** (`tool/lint_workflows.sh`, the strangers' road), and `.github/zizmor.yml` allows the trigger for this one file.
 
-Both gates are required for every pull request; on the one pull request that adds the workflow, `Required checks` asks for no rule yet (`tool/ci/check_required_checks.sh`), and the ruleset is applied right after its merge. One cost: the rows are the base branch's, so a stranger's change to an Intel row's own line in `tool/support.yaml` is tried only after the merge.
+Both gates are required for every pull request; on the one pull request that adds the workflow, `Required checks` asks for no rule yet (`tool/ci/check_required_checks.sh`), and the ruleset is applied right after its merge.
+
+What it costs: the rows, the steps, and every script of ci that runs on the runner or sets the guest up are the base branch's, so a stranger's change to one of them is tried only after the merge. In whuppi/ci those scripts are the product.
 
 ### The paths a run takes
 
