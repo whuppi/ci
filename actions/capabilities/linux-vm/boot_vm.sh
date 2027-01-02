@@ -87,7 +87,7 @@ if [ ! -w "$kvm" ]; then
   exit 1
 fi
 
-bash "$apt" qemu-system-x86 qemu-utils cloud-image-utils
+bash "$apt" acl qemu-system-x86 qemu-utils cloud-image-utils
 
 mkdir -p "$dir"
 bash "$fetch" "$image_url" "$image_sha" "$dir/image.img"
@@ -142,12 +142,16 @@ SSHCONFIG
 printf '%s\n' "$port" > "$dir/port"
 printf '[127.0.0.1]:%s %s\n' "$port" "$host_pub" > "$dir/known_hosts"
 
-# The guest runs the package's code, so its way to the host is closed: qemu runs as this
-# user under a group whose new connections to the host and to link-local are refused.
-net_group="$(bash "$here/../../../tool/ci/close_host.sh")"
+# The guest runs the package's code, so qemu runs as a user that holds nothing, whose new
+# connections to the host and to link-local are refused. It writes the files below alone.
+net_user="$(bash "$here/../../../tool/ci/close_host.sh")"
+: > "$dir/qemu.pid"
+: > "$dir/console.log"
+bash "$here/../../../tool/ci/grant_access.sh" "${net_user%:*}" --read "$dir/image.img" \
+  --write "$dir/overlay.qcow2" --write "$dir/seed.img" --write "$dir/qemu.pid" --write "$dir/console.log"
 
 echo "linux-vm: starting $image_name ($cpus CPUs, $memory MB, ssh on 127.0.0.1:$port)"
-sudo setpriv --reuid="$(id -u)" --regid="$net_group" --init-groups -- qemu-system-x86_64 \
+sudo setpriv --reuid="${net_user%:*}" --regid="${net_user#*:}" --init-groups -- qemu-system-x86_64 \
   -enable-kvm -cpu host -smp "$cpus" -m "$memory" \
   -display none -daemonize -pidfile "$dir/qemu.pid" -serial "file:$dir/console.log" \
   -drive "file=$dir/overlay.qcow2,if=virtio,format=qcow2" \

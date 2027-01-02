@@ -13,12 +13,14 @@ pidfile="$dir/qemu.pid"
 
 [ -f "$pidfile" ] || { echo "linux-vm: no machine to stop"; exit 0; }  # passes: no machine was started, so none is running
 pid="$(cat "$pidfile")"
-if kill "$pid" 2>/dev/null; then
+# qemu runs as another user (tool/ci/close_host.sh), whose process only root ends.
+end() { kill "$@" 2>/dev/null || sudo -n kill "$@" 2>/dev/null; }
+if end "$pid"; then
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    kill -0 "$pid" 2>/dev/null || break
+    ps -p "$pid" > /dev/null 2>&1 || break
     sleep 1
   done
-  kill -9 "$pid" 2>/dev/null || true
+  end -9 "$pid" || true  # passes: it has ended already
   echo "linux-vm: stopped"
 else
   echo "linux-vm: the machine was already gone"

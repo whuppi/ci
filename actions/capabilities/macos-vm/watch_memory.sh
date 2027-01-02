@@ -69,7 +69,8 @@ pid="$(cat "$vm/pid")"
 least=""
 most=0
 if [ -s "$vm/memory" ]; then read -r least most < "$vm/memory"; fi
-while kill -0 "$pid" 2>/dev/null; do
+# ps, not kill: qemu may run as another user, whom this one cannot signal.
+while ps -p "$pid" > /dev/null 2>&1; do
   read -r free swap <<< "$(vm_host_memory)"
   [ -n "$free" ] || exit 0  # passes: this host has no such numbers to write down
   if [ -z "$least" ] || [ "$free" -lt "$least" ]; then least="$free"; fi

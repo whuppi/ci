@@ -96,12 +96,13 @@ rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$
 } > "$vm/limits.sh"
 ssh-keygen -q -t ed25519 -N "" -C macos-vm -f "$vm/id_ed25519"
 
-# The guest runs the package's code, so its way to the host is closed, but for the adb
-# port of a phone that runs there (5555). qemu and every restart of it run under this group.
+# The guest runs the package's code, so qemu and every restart of it run as a user that
+# holds nothing, whose way to the host is closed, but for the adb port of a phone that
+# runs there (5555). It reads the image folder and writes its own files alone.
 phone_ports=()
 [ "${MACOS_VM_ANDROID:-false}" != true ] || phone_ports=(5555)
-VM_NET_GROUP="$(bash "$here/../../../tool/ci/close_host.sh" ${phone_ports[@]+"${phone_ports[@]}"})"
-export VM_NET_GROUP
+VM_NET_USER="$(bash "$here/../../../tool/ci/close_host.sh" ${phone_ports[@]+"${phone_ports[@]}"})"
+export VM_NET_USER VM_READ_DIRS="$image"
 
 echo "macos-vm: starting $arch ($cpus CPUs, $memory MB, ssh on 127.0.0.1:$port)"
 if [ "$arch" = arm64 ]; then
@@ -115,6 +116,10 @@ else
   cp "$image/OVMF_VARS.fd" "$vm/OVMF_VARS.fd"
   chmod u+w "$vm/OVMF_VARS.fd"
   vm_args "$cpus" "$memory" "$port" "$image/OVMF_CODE.fd" "$vm/OVMF_VARS.fd" "$vm/OpenCore.qcow2"
+  # Where the qemu here has the option, it may start no program and gain no right.
+  if qemu-system-x86_64 -help 2> /dev/null | grep -e '-sandbox' > /dev/null; then
+    VM_ARGS+=(-sandbox "on,spawn=deny,elevateprivileges=deny")
+  fi
   vm_start -drive "id=hd,if=none,format=qcow2,cache=unsafe,discard=unmap,file=$vm/disk.qcow2" \
     -device "ide-hd,bus=sata.4,drive=hd,rotation_rate=1"
   vm_watch_memory

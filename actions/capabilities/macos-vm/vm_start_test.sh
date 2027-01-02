@@ -29,11 +29,12 @@ exec env -i PATH="$PATH" ${keep[@]+"${keep[@]}"} "$@"
 STUB
 printf '#!/usr/bin/env bash\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "$dir/bin/setpriv"
 printf '#!/usr/bin/env bash\nenv > "%s"\nexec sleep 5\n' "$dir/seen" > "$dir/bin/qemu"
-chmod +x "$dir/bin/sudo" "$dir/bin/setpriv" "$dir/bin/qemu"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/setfacl"
+chmod +x "$dir/bin/sudo" "$dir/bin/setpriv" "$dir/bin/qemu" "$dir/bin/setfacl"
 
 names=(HOME REIMS_VGPU_WINDOW REIMS_VGPU_LOG REIMS_VGPU_LINUX_FLOOR VK_DRIVER_FILES)
 (
-  export PATH="$dir/bin:$PATH" VM_NET_GROUP=997 VM_QEMU="$dir/bin/qemu" MACOS_VM_START_PAUSE=0.5
+  export PATH="$dir/bin:$PATH" VM_NET_USER=997:997 VM_QEMU="$dir/bin/qemu" MACOS_VM_START_PAUSE=0.5
   export HOME="$dir/home" REIMS_VGPU_WINDOW=0 REIMS_VGPU_LOG=info REIMS_VGPU_LINUX_FLOOR=cpu VK_DRIVER_FILES="$dir/icd"
   export MACOS_VM_IMAGE_KEY=sealed SOME_CREDENTIAL=sealed REIMS_VGPU_OTHER=1
   vm="$dir/vm"
@@ -48,7 +49,8 @@ names=(HOME REIMS_VGPU_WINDOW REIMS_VGPU_LOG REIMS_VGPU_LINUX_FLOOR VK_DRIVER_FI
 for name in "${names[@]}"; do
   grep -q "^$name=." "$dir/seen" || fail "$name did not reach qemu"
 done
-ok "each variable on the list reaches qemu"
+grep -Fx "HOME=$dir/vm/qemu" "$dir/seen" > /dev/null || fail "qemu's HOME is not its own folder: $(grep '^HOME=' "$dir/seen")"
+ok "each variable on the list reaches qemu, HOME as its own folder"
 for name in MACOS_VM_IMAGE_KEY SOME_CREDENTIAL REIMS_VGPU_OTHER; do
   if grep -q "^$name=" "$dir/seen"; then fail "$name reached qemu, and it is not on the list"; fi
 done
@@ -58,7 +60,7 @@ ok "a variable not on the list does not reach qemu, whatever its name says"
 sed -i.bak 's/^list=""$/sleep 1\nlist=""/' "$dir/bin/sudo"
 rm -f "$dir/vm/pid"
 (
-  export PATH="$dir/bin:$PATH" VM_NET_GROUP=997 VM_QEMU="$dir/bin/qemu" MACOS_VM_START_PAUSE=0.1
+  export PATH="$dir/bin:$PATH" VM_NET_USER=997:997 VM_QEMU="$dir/bin/qemu" MACOS_VM_START_PAUSE=0.1
   vm="$dir/vm"
   # shellcheck source=actions/capabilities/macos-vm/macos_vm_lib.sh
   source "$here/macos_vm_lib.sh"

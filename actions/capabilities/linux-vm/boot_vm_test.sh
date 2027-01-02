@@ -86,6 +86,11 @@ STUB
 printf '#!/usr/bin/env bash\nexec "$@"\n' > "$dir/bin/sudo"
 printf '#!/usr/bin/env bash\necho "setpriv $*" >> "$CALLS"\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "$dir/bin/setpriv"
 printf '#!/usr/bin/env bash\necho "ci-guest:x:997:"\n' > "$dir/bin/getent"
+# The machine's user is made and granted by these (close_host.sh, grant_access.sh).
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/useradd"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/usermod"
+printf '#!/usr/bin/env bash\n[ -z "${CALLS:-}" ] || echo "setfacl $*" >> "$CALLS"\n' > "$dir/bin/setfacl"
+chmod +x "$dir/bin/useradd" "$dir/bin/usermod" "$dir/bin/setfacl"
 printf '#!/usr/bin/env bash\necho "iptables $*" >> "$CALLS"\n[ "$1" != -C ] || exit 1\n' > "$dir/bin/iptables"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/groupadd"
 chmod +x "$dir"/bin/* "$dir/fetch.sh" "$dir/apt.sh"
@@ -121,7 +126,7 @@ ok "the guest is up only once cloud-init has finished: a warning of its own pass
 # --- a normal boot -------------------------------------------------------
 
 run 0
-has "$dir/calls" "apt qemu-system-x86 qemu-utils cloud-image-utils"
+has "$dir/calls" "apt acl qemu-system-x86 qemu-utils cloud-image-utils"
 has "$dir/calls" "fetch $LINUX_VM_UBUNTU_2004_URL $LINUX_VM_UBUNTU_2004_SHA256 $dir/state/image.img"
 ok "the packages are installed and the pinned image is fetched with its pinned hash"
 has "$dir/calls" "qemu-img create -f qcow2 -F qcow2 -b $dir/state/image.img $dir/state/overlay.qcow2 20G"
@@ -138,7 +143,7 @@ for forward in $(printf '%s\n' "$qemu_call" | grep -o 'hostfwd=[^ ,]*'); do
 done
 ok "every forward is bound to 127.0.0.1"
 has "$dir/calls" "iptables -A CI_GUEST -d 169.254.0.0/16 -j REJECT"
-has "$dir/calls" "setpriv --reuid=$(id -u) --regid=997 --init-groups -- qemu-system-x86_64"
+has "$dir/calls" "setpriv --reuid=997 --regid=997 --init-groups -- qemu-system-x86_64"
 ok "qemu runs under the group whose way to the host is closed"
 a="$(line_of "$dir/calls" "apt ")"; b="$(line_of "$dir/calls" "fetch ")"
 c="$(line_of "$dir/calls" "qemu-img ")"; d="$(line_of "$dir/calls" "cloud-localds ")"; e="$(line_of "$dir/calls" "qemu ")"

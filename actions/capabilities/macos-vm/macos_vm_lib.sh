@@ -107,7 +107,7 @@ vm_args() {
     -drive "id=oc,if=none,format=qcow2,file=$opencore" -device "ide-hd,bus=sata.2,drive=oc"
     -netdev "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:$port-:22"
     -device "virtio-net-pci,netdev=net0,mac=52:54:00:c9:18:27"
-    -device vmware-svga -display none -monitor "unix:$vm/monitor,server,nowait"
+    -device vmware-svga -display none -monitor "unix:$vm/qemu/monitor,server,nowait"
   )
   printf '%s\n' "$port" > "$vm/port"
 }
@@ -131,16 +131,22 @@ vm_host_memory() {
 }
 
 vm_alive() {
-  [ -f "$vm/pid" ] && kill -0 "$(cat "$vm/pid")" 2>/dev/null
+  [ -s "$vm/pid" ] && ps -p "$(cat "$vm/pid")" > /dev/null 2>&1
+}
+
+# qemu may run as another user (close_host.sh), whose process only root ends.
+vm_kill() {
+  kill "$@" 2>/dev/null || sudo -n kill "$@" 2>/dev/null
 }
 
 vm_say() {
-  printf '%s\n' "$1" | socat -T 5 - "UNIX-CONNECT:$vm/monitor" > /dev/null
+  printf '%s\n' "$1" | socat -T 5 - "UNIX-CONNECT:$vm/qemu/monitor" > /dev/null
 }
 
 # A screen that cannot be saved is no fault of the guest: status 1, never an exit.
 vm_shot() {
-  rm -f "$vm/screen.ppm"
+  # Emptied, not removed: qemu's user may write this file and cannot make one here.
+  : > "$vm/screen.ppm"
   vm_say "screendump $vm/screen.ppm" 2>/dev/null || return 1
   sleep 1
   convert "$vm/screen.ppm" -resize 50% "$vm/shots/$1.png" 2>/dev/null || return 1
@@ -150,7 +156,7 @@ vm_shot() {
 vm_quit() {
   vm_say quit 2>/dev/null || true
   sleep 3
-  if vm_alive; then kill -9 "$(cat "$vm/pid")" 2>/dev/null || true; fi
+  if vm_alive; then vm_kill -9 "$(cat "$vm/pid")" || true; fi  # passes: it may have ended by itself
   rm -f "$vm/pid"
 }
 
@@ -264,7 +270,7 @@ vm_recovery() {
 }
 
 vm_type() {
-  python3 "$lib_dir/type_keys.py" "$vm/monitor" "$1"
+  python3 "$lib_dir/type_keys.py" "$vm/qemu/monitor" "$1"
 }
 
 vm_serve() {
