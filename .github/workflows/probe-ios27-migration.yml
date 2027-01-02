@@ -1,0 +1,109 @@
+name: Probe, why a new iOS 27 device's data migration is saved as failed
+on:
+  push:
+    branches: [probe/ios27-migration]
+permissions: {}
+# On a hosted Mac, no translation in the way. Five new devices with ci's list of daemons
+# written off and five with none written off, in turn, and five of another device type when a
+# runtime here offers one. Of each: what bootstatus ends with, what datamigrator logged
+# (with --info) and saved, whether Safari loads a page all the same, and what a second boot
+# says. For the first failure of each kind, the saved result is set to success and the device
+# booted once more.
+env:
+  CI_REF: f5cd476f47d80595077637c258f76dc7ceebeaa3
+defaults:
+  run:
+    shell: bash
+jobs:
+  migration:
+    name: data migration, with the list and without
+    runs-on: xcode-27
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: Boot, record, try a page, boot again
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out" ; cd "$out"
+          export CI_TOOL_ROOT="$GITHUB_WORKSPACE/ci"
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          source "$CI_TOOL_ROOT/tool/ci/capability_lib.sh"
+          export BOUNDED_SUBJECT=probe
+          say() { echo "probe: $(date +%s) $*" | tee -a "$out/probe.txt"; }
+          say "$(sw_vers -productVersion), $(xcodebuild -version | head -1), $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) processors"
+          xcrun simctl list runtimes -j > runtimes.json
+          jq -r '.runtimes[] | select(.platform == "iOS") | "\(.identifier) \(.version) \([.supportedDeviceTypes[].name] | join(","))"' runtimes.json | tee -a probe.txt
+          runtime="$(jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("27.1")))][0].identifier // empty' runtimes.json)"
+          [ -n "$runtime" ] || { echo "::error::no iOS 27.1 runtime here"; exit 1; }
+          type="$(jq -r --arg r "$runtime" '.runtimes[] | select(.identifier == $r) | [.supportedDeviceTypes[] | select(.name == "iPhone Duo")][0].identifier // empty' runtimes.json)"
+          [ -n "$type" ] || { echo "::error::iOS 27.1 here offers no iPhone Duo"; exit 1; }
+          # Another device type, on whichever runtime offers one: does the failure follow the type?
+          read -r other_runtime other_type other_name < <(jq -r '[.runtimes[] | select(.platform == "iOS") | .identifier as $r | .supportedDeviceTypes[] | select(.name == "iPhone 17e" or .name == "iPhone 18 Pro" or .name == "iPhone 17") | "\($r) \(.identifier) \(.name)"][0] // empty' runtimes.json) || true
+          bounded 900 xcrun simctl runtime dyld_shared_cache update "$runtime" || say "the shared cache was not built"
+          [ -z "${other_runtime:-}" ] || bounded 900 xcrun simctl runtime dyld_shared_cache update "$other_runtime" || true
+
+          booted() { # <udid> <file>: boots and waits; prints what bootstatus ended with
+            local t=$SECONDS
+            xcrun simctl boot "$1" > "$2" 2>&1 || true
+            bounded 600 xcrun simctl bootstatus "$1" >> "$2" 2>&1 || echo "bootstatus did not end: $?" >> "$2"
+            if grep -q "Data Migration Failed" "$2"; then echo "Data Migration Failed after $((SECONDS - t)) s"
+            elif grep -q "isTerminal=YES" "$2"; then echo "Finished after $((SECONDS - t)) s"
+            else echo "no terminal status after $((SECONDS - t)) s"; fi
+          }
+          saved() { # <udid>: the migrator's saved verdict and its plugins that did not succeed
+            python3 -I - "$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Library/Preferences/com.apple.migration.plist" <<'PY'
+          import plistlib, sys
+          try:
+              found = plistlib.load(open(sys.argv[1], "rb"))
+          except OSError:
+              print("no saved record")
+          else:
+              plugins = found.get("DMMigrationPluginResults", {})
+              bad = [name for name, one in plugins.items()
+                     if one.get("kDMMigrationPluginResultsPhaseDescription") != "kDMMigrationPhaseDescriptionDidFinishWithSuccess"]
+              print("success=%s, %d plugins, not successful: %s" % (found.get("DMLastMigrationResults", {}).get("success"), len(plugins), ",".join(bad) or "none"))
+          PY
+          }
+          declare -a flipped=()
+          one() { # <label> <list|none> <type> <runtime>
+            local label="$1" list="$2" udid
+            udid="$(xcrun simctl create "probe-$label" "$3" "$4")" || { say "$label NOT MEASURED: no device was made"; return; }
+            if [ "$list" = list ]; then bash "$S/quiet_simulator.sh" "$udid" > /dev/null || say "$label the list was not written"; fi
+            say "$label first boot: $(booted "$udid" "$label-boot.log")"
+            say "$label saved: $(saved "$udid")"
+            bounded 300 xcrun simctl spawn "$udid" log show --info --debug --last 20m --style compact --predicate 'process == "datamigrator"' > "$label-datamigrator.log" 2>&1 || true
+            say "$label datamigrator said: $(grep -hE "Reporting migration|progress window|screen class|Screen class|incident|watchdog(ged| coordinator killing)|StackshotReport|migrationDidEnd" "$label-datamigrator.log" | sed -E 's/^.*\[com\.apple\.migration:[a-z]+\] //' | sort -u | head -8 | tr '\n' ';' | cut -c1-600)"
+            # prove_safari_page writes test-results/ beside the folder it runs in.
+            if IOS_SIMULATOR_PAGE_LIMIT=150 IOS_SIMULATOR_UDID="$udid" bash "$S/prove_safari_page.sh" > "$label-page.log" 2>&1; then
+              say "$label page: loads"
+            else
+              say "$label page: FAILED $(grep -E '::error::' "$label-page.log" | tail -1 | cut -c1-200)"
+            fi
+            bounded 300 xcrun simctl shutdown "$udid" > /dev/null 2>&1 || true
+            say "$label second boot: $(booted "$udid" "$label-boot2.log")"
+            bounded 300 xcrun simctl shutdown "$udid" > /dev/null 2>&1 || true
+            if grep -q "Data Migration Failed" "$label-boot.log" && [[ " ${flipped[*]-} " != *" $list "* ]]; then
+              flipped+=("$list")
+              if plutil -replace DMLastMigrationResults.success -bool true "$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Preferences/com.apple.migration.plist"; then
+                say "$label after setting success=true: $(booted "$udid" "$label-boot3.log")"
+                bounded 300 xcrun simctl shutdown "$udid" > /dev/null 2>&1 || true
+              fi
+            fi
+            bounded 300 xcrun simctl delete "$udid" || true
+          }
+          for n in 1 2 3 4 5; do
+            one "duo-list-$n" list "$type" "$runtime"
+            one "duo-none-$n" none "$type" "$runtime"
+          done
+          if [ -n "${other_type:-}" ]; then
+            say "the other type: $other_name on $other_runtime"
+            for n in 1 2 3 4 5; do one "other-list-$n" list "$other_type" "$other_runtime"; done
+          else
+            say "NOT MEASURED: no runtime here offers another iPhone"
+          fi
+          { echo '```'; cut -c1-330 probe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -qE "first boot: (Data Migration Failed|Finished)" probe.txt ||
+            { echo "::error::no boot ended, so this job measured nothing"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: migration, path: "${{ runner.temp }}/out/", retention-days: 7 }
