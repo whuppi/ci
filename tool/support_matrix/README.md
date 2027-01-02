@@ -477,13 +477,13 @@ Every row on a label of macOS has the field `label`: the system it claims, which
 
 Rows that need the image key cannot run in a pull request from a fork, which gets no secret. With `virtual_macs: true` the tool writes them a second time, into the workflow that carries the block `strangers-rows` (on `pull_request_target`, beside its blocks `runner-labels` and `gate-needs`) and the environment `strangers`. The tool writes their one step, at the ref the workflow calls `whuppi/ci/actions/plan` at; `strangers_source` (`folder`, `prepare`) says where a package's tree goes in the machine, when it is not the package folder itself. A row that a machine with an encrypted image would run is then marked `needs_key`, so a run without the key leaves its job out and no hosted Mac takes it. What the workflow may hold is the workflow lint's to say.
 
-## Release rows
+## Rows in a workflow of yours
 
-A release's Mac jobs are rows the tool writes, so the switch decides in a release as in the checks. A check states `at_release: also` (its rows run in the checks and in the release) or `at_release: only` (in the release alone, with no job in the checks). For each such check, `write` fills one block, `release-<check>`, with the matrix lines of the check's rows: the fields of a row in the checks (the label pair, `label`, `virtual_mac`, both limits, `needs_key`), with `cache: off`, since a release builds from nothing. The lines go under `matrix: include:` of a job of the release workflow; the job, its steps, its uploads and its `needs` are the package's. The workflow is named in `generated:` and its file name says `release`, or `bad-release-block` refuses it.
+A Mac job is a row the tool writes, in the checks and in any other workflow, so the switch decides everywhere. A check names the workflows of yours that run it: `also_in: [release.yml]` (its rows run in the checks and in those workflows) or `only_in: [sizes.yml]` (there alone, with no job in the checks). For each such check `write` fills one block, `rows-of-<check>`, in each named file, with the matrix lines of the check's rows: the fields of a row in the checks (the label pair, `label`, `virtual_mac`, both limits, `needs_key`). In a release workflow each line says `cache: off`, since a release builds from nothing. The lines go under `matrix: include:` of a job of that workflow; the triggers, the job, its steps, its uploads and its `needs` are yours. The workflow is named in `generated:` and carries the block and a `runner-labels` block, or `bad-rows-block` says what is missing.
 
-The release has a `plan` job of its own, which runs the `plan` action on the model's plan table and so reads the switch: its `with:` holds the block `runner-labels` with the labels of the release's rows, and a job that holds a release block `needs` it and takes `runs-on: ${{ matrix.runner }}`. A step of a release job passes `row: ${{ toJSON(matrix) }}` to `actions/row`, with the image key given as `image-key` by `needs_key` as in the checks. Since the release runs each such target, a proof of an `artifact` of the check needs nothing more for `not-released`.
+The workflow has a `plan` job of its own, which runs the `plan` action on the model's plan table and so reads the switch: its `with:` holds the block `runner-labels` with the labels of the file's rows, and a job that holds a `rows-of` block `needs` it and takes `runs-on: ${{ matrix.runner }}`. A step of such a job passes `row: ${{ toJSON(matrix) }}` to `actions/row`, with the image key given as `image-key` by `needs_key` as in the checks. One job may hold the blocks of several checks, so its matrix has one line for each row of each. Since a release workflow runs each such target, a proof of an `artifact` of the check needs nothing more for `not-released`.
 
-A value the factor's base choice takes passes no argument, so a make target of a release row defaults it (`ROW ?= linux`).
+A value the factor's base choice takes passes no argument, so a make target of such a row defaults it (`ROW ?= linux`).
 
 ```yaml
 jobs:
@@ -506,8 +506,8 @@ jobs:
     strategy:
       matrix:
         include:
-          # support:begin release-compile-macos
-          # support:end release-compile-macos
+          # support:begin rows-of-compile-macos
+          # support:end rows-of-compile-macos
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
@@ -582,7 +582,7 @@ A check that is not local also has these keys:
 | `permissions_why` | text | yes, with `permissions` | Why the rows hold each scope; written as a comment on the job's `permissions:` line. Errors: `a check that states permissions says why it needs each one`, `only a check with permissions has one`. |
 | `on_forks` | `true` or `false` | no; only with a `write` permission | The check's rows also run on a pull request from a fork. Without it a rows job with a write grant is dropped there. With it the job stays, GitHub lowers its token to read ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax): "if the workflow was triggered by a pull request event other than pull_request_target from a forked repository, and the Send write tokens to workflows from pull requests setting is not selected, the permissions are adjusted to change any write permissions to read only"). Rows with it are a job of their own, `rows-<class>-<grant>-on-forks`. Errors: `must be true or false`, `only a check with a write permission has one`. |
 | `no_virtual_mac` | one line | no | Why the check's rows never run in a virtual Mac ("Virtual Macs", below). Every row of the check stays on the hosted runner. Errors: `is empty; say why the check's rows cannot run in a machine`, `must be one line without a control character`. A check that no machine would take anyway is `stale-no-virtual-mac`. |
-| `at_release` | `also` or `only` | no | Whether the check's rows are written into the release workflow too, or alone ("Release rows", above). The check has a world. Errors: `"x" is not also or only`, `the check has no world, so no rows to write into a release`. |
+| `also_in`, `only_in` | list of workflow file names | no | The workflows of yours that the check's rows are written into: beside the checks, or in their place ("Rows in a workflow of yours", above). A check has one of the two and a world. Errors: `names at least one workflow`, `is not a workflow's file name`, `names a workflow twice`, `a check has also_in or only_in, not both`, `the check has no world, so no rows to write into a workflow`. |
 | `virtual_mac_minutes` | whole number above 0 | no | The limit in minutes of the check's rows in a machine, in place of the computed one. Errors: `must be a whole number of minutes above 0`. One that no row reads is `stale-virtual-mac-minutes`. |
 
 ```yaml
@@ -773,7 +773,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | Name | Raised when | Usual fix | Source |
 |---|---|---|---|
 | `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
-| `bad-rows-block` | `check`: the model has rows and no generated file carries the `rows` block. | Add the `# support:begin rows` and `# support:end rows` marker lines at the left margin of the jobs, then run `write`. | `support_matrix.dart` |
+| `bad-rows-block` | Rows have no block to be written into: the model has rows and no generated file carries `rows`; a check names a workflow in `also_in` or `only_in` that `generated:` does not hold or that carries no `rows-of-<check>`; a file carries such a block for a check that does not name it, or carries one and no `runner-labels` block. | Add the marker lines, or name the file. | `support_matrix.dart` |
 | `bad-gate-block` | `check`: no generated file carries the `gate-needs` block. | Add the `gate-needs` marker lines inside the gate job, then run `write`. | `support_matrix.dart` |
 | `row-steps` | The model's `row_steps` file does not exist, or an expression of it reads `matrix`. | Name a file of steps that exists, and read the row from `env.CI_ROW`. | `support_matrix.dart` |
 | `stale-plan` | `tool/support.plan.json` does not exist or differs from what the model yields. | Run `write`. | `support_matrix.dart` |
@@ -825,7 +825,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `walk-not-scarce` | A `*` row over a walking table runs on a runner the model does not mark `scarce`, without a `walk_why`. Walking answers a machine shortage; state the reason it stands here, or let the values take rows of their own. | Add `walk_why` with the reason, or take `walk_by` out. | `src/rows.dart` |
 | `machine-key` | A row on a label that has a machine carries a key that boots one. | Take the key off; the run writes it. | `src/rows.dart` |
 | `bad-strangers-block` | Rows need the image key and no generated workflow carries the block `strangers-rows`, or one that does lacks its `runner-labels` or `gate-needs` block, or that workflow calls no `whuppi/ci/actions/plan`. | Add the marker lines and the key. | `bin/support_matrix.dart` |
-| `bad-release-block` | A check states `at_release` and no release workflow under `generated:` carries its block `release-<check>`, or a file with release blocks carries no `runner-labels` block. | Add the marker lines. | `bin/support_matrix.dart` |
+
 | `stale-no-virtual-mac` | A check states `no_virtual_mac` and none of its rows would run in a machine anyway, or a row states it and no machine stands for its runner. | Take the key off. | `src/rows.dart` |
 | `no-virtual-mac` | `virtual_macs` is `true` and a macOS row that no virtual Mac runs states no `no_virtual_mac` with its `roadmap` line. | Give it a place a machine serves, or state both. | `src/rows.dart` |
 | `no-virtual-mac-roadmap` | A `roadmap` line of a `no_virtual_mac` is not in the roadmap. | Restore the line, or take the exception off. | `src/rows.dart` |

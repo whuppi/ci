@@ -18,7 +18,7 @@ class Generated {
       {this.rowJobs = const <RowJob>[],
       this.planTable = '',
       this.notices = const <String>[],
-      this.releaseRunnerLabels = '',
+      this.elsewhere = const <String, List<RunRow>>{},
       this.strangersJobs = const <RowJob>[],
       this.strangersRunnerLabels = ''});
 
@@ -28,9 +28,9 @@ class Generated {
   /// The `runner-labels` block of the file that holds the block `strangers-rows`.
   final String strangersRunnerLabels;
 
-  /// The `runner-labels` block of a file that holds release rows: the labels
-  /// of those rows.
-  final String releaseRunnerLabels;
+  /// Check name to its rows, for the checks whose rows are written into other
+  /// workflows (`also_in`, `only_in`), in the blocks `rows-of-<check>`.
+  final Map<String, List<RunRow>> elsewhere;
 
   /// What a reader should know and nothing is wrong with, one line each.
   final List<String> notices;
@@ -79,22 +79,17 @@ Generated generateBlocks(
 
   final List<RowJob> jobs = rowJobsOf(<RunRow>[
     for (final RunRow row in rows)
-      if (row.atRelease != AtRelease.only) row,
+      if (row.onlyIn.isEmpty) row,
   ], virtualMacs: model.virtualMacs);
   final List<RowJob> strangers =
       model.virtualMacs ? strangersJobsOf(jobs) : const <RowJob>[];
   final List<String> strangersLabels = runnerKeysOf(strangers).toList()..sort();
-  final Map<String, List<RunRow>> released = <String, List<RunRow>>{};
+  final Map<String, List<RunRow>> elsewhere = <String, List<RunRow>>{};
   for (final RunRow row in rows) {
-    if (row.atRelease != null) {
-      released.putIfAbsent(row.check, () => <RunRow>[]).add(row);
+    if (row.alsoIn.isNotEmpty || row.onlyIn.isNotEmpty) {
+      elsewhere.putIfAbsent(row.check, () => <RunRow>[]).add(row);
     }
   }
-  final List<String> releaseLabels = <String>{
-    for (final List<RunRow> of in released.values)
-      for (final RunRow row in of) runnerKeyOf(row),
-  }.toList()
-    ..sort();
   final List<String> fast = <String>[];
   for (final Check check in notInCheck) {
     final Map<String, String>? keys =
@@ -143,8 +138,6 @@ Generated generateBlocks(
     'rows': rowJobsText(jobs, rowSteps),
     'strangers-rows':
         rowJobsText(strangers, strangersSteps, environment: strangersEnvironment),
-    for (final MapEntry<String, List<RunRow>> e in released.entries)
-      'release-${e.key}': releaseRowsText(e.value),
     'runner-labels': "runner-labels: '${labels.join(' ')}'\n",
     'fast': _lines(fast),
     'make-check': 'check: ${notInCheck.map((Check c) => c.name).join(' ')}\n',
@@ -159,7 +152,7 @@ Generated generateBlocks(
       rowJobs: jobs,
       planTable: planTableJson(jobs, virtualMacs: model.virtualMacs),
       notices: hostedNotices(rows),
-      releaseRunnerLabels: "runner-labels: '${releaseLabels.join(' ')}'\n",
+      elsewhere: elsewhere,
       strangersJobs: strangers,
       strangersRunnerLabels: "runner-labels: '${strangersLabels.join(' ')}'\n");
 }

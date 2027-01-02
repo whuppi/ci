@@ -82,17 +82,17 @@ void main() {
     expect(checks, isNot(contains('make: accept')));
   });
 
-  test('a check with at_release and no block in a release workflow is refused', () {
+  test('a check whose named workflow has no block of it is refused', () {
     final Directory dir = releasePackage();
     final File release = File('${dir.path}/.github/workflows/release.yml');
     release.writeAsStringSync(release
         .readAsStringSync()
-        .replaceAll('          # support:begin release-accept\n', '')
-        .replaceAll('          # support:end release-accept\n', ''));
+        .replaceAll('          # support:begin rows-of-accept\n', '')
+        .replaceAll('          # support:end rows-of-accept\n', ''));
     final ProcessResult result = gate(dir, 'write');
     expect(result.exitCode, isNot(0));
     expect('${result.stderr}',
-        contains('ERROR bad-release-block: checks.accept states at_release'));
+        contains('ERROR bad-rows-block: checks.accept.only_in names release.yml, and .github/workflows/release.yml carries no block rows-of-accept'));
   });
 
   test('release rows without the plan job\'s labels are refused', () {
@@ -104,16 +104,58 @@ void main() {
         .replaceAll('          # support:end runner-labels\n', ''));
     final ProcessResult result = gate(dir, 'write');
     expect(result.exitCode, isNot(0));
-    expect('${result.stderr}', contains('holds release rows and no runner-labels block'));
+    expect('${result.stderr}', contains('holds rows of a check and no runner-labels block'));
   });
 
-  test('an at_release other than also or only is refused', () {
+  test('both keys, a path and an empty list are refused', () {
+    for (final (String, String, String) bad in <(String, String, String)>[
+      ('only_in: [release.yml]', 'also_in: [release.yml], only_in: [release.yml]', 'not both'),
+      ('only_in: [release.yml]', 'only_in: [.github/workflows/release.yml]', "name the workflow's file"),
+      ('only_in: [release.yml]', 'only_in: []', 'at least one'),
+    ]) {
+      final Directory dir = releasePackage();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceAll(bad.$1, bad.$2));
+      final ProcessResult result = gate(dir, 'check');
+      expect(result.exitCode, isNot(0), reason: bad.$2);
+      expect('${result.stderr}', contains(bad.$3), reason: bad.$2);
+    }
+  });
+
+  test('a workflow that is no release takes the same rows with their own cache', () {
+    final Directory dir = releasePackage();
+    final File model = File('${dir.path}/support.yaml');
+    model.writeAsStringSync(model
+        .readAsStringSync()
+        .replaceAll('only_in: [release.yml]', 'only_in: [sizes.yml]')
+        .replaceAll('.github/workflows/release.yml]', '.github/workflows/release.yml, .github/workflows/sizes.yml]'));
+    final File release = File('${dir.path}/.github/workflows/release.yml');
+    final String all = release.readAsStringSync();
+    // The block of accept moves into a workflow of its own.
+    final int a = all.indexOf('          # support:begin rows-of-accept\n');
+    final int b = all.indexOf('          # support:end rows-of-accept\n');
+    expect(a, greaterThan(0));
+    final String block = '${all.substring(a, b)}          # support:end rows-of-accept\n';
+    release.writeAsStringSync(all.replaceRange(a, b + '          # support:end rows-of-accept\n'.length, ''));
+    final File sizes = File('${dir.path}/.github/workflows/sizes.yml');
+    sizes.writeAsStringSync('on: workflow_dispatch\njobs:\n  plan:\n    steps:\n      - with:\n          # support:begin runner-labels\n          # support:end runner-labels\n'
+        '  build:\n    strategy:\n      matrix:\n        include:\n$block');
+    final ProcessResult written = gate(dir, 'write');
+    expect(written.exitCode, 0, reason: '${written.stdout}${written.stderr}');
+    final String text = sizes.readAsStringSync();
+    expect(lines(text, 'accept'), hasLength(4));
+    expect(text, isNot(contains('cache: "off"')));
+    expect(text, contains("runner-labels: 'macos-15>mac-15 ubuntu-24.04'"));
+    expect(released(dir), isNot(contains('make: accept')));
+  });
+
+  test('a block of a check that does not name the file is refused', () {
     final Directory dir = releasePackage();
     final File model = File('${dir.path}/support.yaml');
     model.writeAsStringSync(
-        model.readAsStringSync().replaceAll('at_release: only', 'at_release: never'));
+        model.readAsStringSync().replaceAll(', only_in: [release.yml]', ''));
     final ProcessResult result = gate(dir, 'check');
     expect(result.exitCode, isNot(0));
-    expect('${result.stderr}', contains('"never" is not also or only'));
+    expect('${result.stderr}', contains('names this file in neither also_in nor only_in'));
   });
 }

@@ -507,11 +507,11 @@ void _runRows(StringBuffer out, World world, List<RunRow> rows) {
         if (e.value != 'true') '${e.key}: ${e.value}',
     ].join(', ');
     body.add(<String>[
-      _cell(switch (row.atRelease) {
-        AtRelease.also => '${row.name} (also in the release)',
-        AtRelease.only => '${row.name} (in the release alone)',
-        null => row.name,
-      }),
+      _cell(row.alsoIn.isNotEmpty
+          ? '${row.name} (also in ${row.alsoIn.join(', ')})'
+          : row.onlyIn.isNotEmpty
+              ? '${row.name} (in ${row.onlyIn.join(', ')} alone)'
+              : row.name),
       '${_cell(command, code: true)}${keys.isEmpty ? '' : _cell(' with $keys')}',
     ]);
   }

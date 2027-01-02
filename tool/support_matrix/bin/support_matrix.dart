@@ -979,7 +979,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     carried.addAll(blocksIn(text).keys);
     final String after = rewrite(
       text,
-      _blocksFor(text, generated),
+      _blocksFor(path, text, generated),
       problems,
       path,
     );
@@ -993,7 +993,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
       problems.add(Problem('stale-block', '$path: ${names.join(', ')}'));
     }
   }
-  problems.addAll(_releaseProblems(model));
+  problems.addAll(_rowsOfProblems(model));
   problems.addAll(_strangersProblems(model, generated));
   if (model.generated.isNotEmpty) {
     if (generated.rowJobs.isNotEmpty && !carried.contains('rows')) {
@@ -1163,10 +1163,12 @@ List<Problem> _strangersProblems(Model model, Generated generated) {
   return const <Problem>[];
 }
 
-/// The problems of the checks that state `at_release`: each needs its block,
-/// `release-<check>`, in a release workflow of `generated`, which takes the
-/// labels of its rows in a `runner-labels` block for its plan job.
-List<Problem> _releaseProblems(Model model) {
+/// The problems of the rows written into other workflows (`also_in`,
+/// `only_in`): each file named is one of `generated` and carries the block
+/// `rows-of-<check>`, no file carries the block of a check that does not name
+/// it, and a file with such a block takes the labels of its rows in a
+/// `runner-labels` block for its plan job.
+List<Problem> _rowsOfProblems(Model model) {
   final Map<String, Set<String>> carried = <String, Set<String>>{};
   for (final String path in model.generated) {
     final File file = File(path);
@@ -1175,55 +1177,81 @@ List<Problem> _releaseProblems(Model model) {
     }
   }
   final List<Problem> problems = <Problem>[];
+  void bad(String text) => problems.add(Problem('bad-rows-block', text));
   for (final Check check in model.checks.values) {
-    if (check.atRelease == null) {
-      continue;
-    }
-    final String block = 'release-${check.name}';
-    final bool held = carried.entries.any(
-      (MapEntry<String, Set<String>> e) =>
-          isReleaseWorkflow(e.key) && e.value.contains(block),
-    );
-    if (!held) {
-      problems.add(
-        Problem(
-          'bad-release-block',
-          'checks.${check.name} states at_release and no release workflow under generated: carries the block $block; add its marker lines under the matrix include of the job that runs it',
-        ),
-      );
+    final String key = check.alsoIn.isNotEmpty ? 'also_in' : 'only_in';
+    final String block = 'rows-of-${check.name}';
+    for (final String name in <String>[...check.alsoIn, ...check.onlyIn]) {
+      final List<String> files = <String>[
+        for (final String path in carried.keys)
+          if (_fileName(path) == name) path,
+      ];
+      if (files.isEmpty) {
+        bad('checks.${check.name}.$key names $name, and generated: holds no workflow of that name');
+      }
+      for (final String path in files) {
+        if (!carried[path]!.contains(block)) {
+          bad('checks.${check.name}.$key names $name, and $path carries no block $block; add its marker lines under the matrix include of the job that runs it');
+        }
+      }
     }
   }
   for (final MapEntry<String, Set<String>> e in carried.entries) {
-    if (e.value.any((String name) => name.startsWith('release-')) &&
-        !e.value.contains('runner-labels')) {
-      problems.add(
-        Problem(
-          'bad-release-block',
-          '${e.key}: holds release rows and no runner-labels block; put its marker lines in the with: of the plan step',
-        ),
-      );
+    final Iterable<String> rowsOf =
+        e.value.where((String name) => name.startsWith('rows-of-'));
+    for (final String block in rowsOf) {
+      final Check? check = model.checks[block.substring('rows-of-'.length)];
+      if (check != null &&
+          !check.alsoIn.contains(_fileName(e.key)) &&
+          !check.onlyIn.contains(_fileName(e.key))) {
+        bad('${e.key} carries the block $block, and checks.${check.name} names this file in neither also_in nor only_in');
+      }
+    }
+    if (rowsOf.isNotEmpty && !e.value.contains('runner-labels')) {
+      bad('${e.key}: holds rows of a check and no runner-labels block; put its marker lines in the with: of the plan step');
     }
   }
   return problems;
 }
 
-/// The blocks of the generated file [text]: the analysis's blocks, and the
-/// `gate-needs` line that names every job of the file.
-Map<String, String> _blocksFor(String text, Generated generated) =>
-    <String, String>{
-      ...generated.blocks,
-      if (blocksIn(text).keys.any((String name) => name.startsWith('release-')))
-        'runner-labels': generated.releaseRunnerLabels,
-      if (blocksIn(text).containsKey('strangers-rows'))
-        'runner-labels': generated.strangersRunnerLabels,
-      'gate-needs': gateNeedsLine(text, <String>[
-        for (final RowJob job
-            in blocksIn(text).containsKey('strangers-rows')
-                ? generated.strangersJobs
-                : generated.rowJobs)
-          job.id,
-      ]),
-    };
+String _fileName(String path) => path.split('/').last;
+
+/// The blocks of the generated file [text] at [path]: the analysis's blocks,
+/// the `rows-of-<check>` blocks of the checks that name the file, the
+/// `runner-labels` of what the file holds, and the `gate-needs` line that names
+/// every job of the file.
+Map<String, String> _blocksFor(String path, String text, Generated generated) {
+  final Set<String> held = blocksIn(text).keys.toSet();
+  final Map<String, List<RunRow>> rowsOf = <String, List<RunRow>>{
+    for (final MapEntry<String, List<RunRow>> e in generated.elsewhere.entries)
+      if (held.contains('rows-of-${e.key}') &&
+          <String>[...e.value.first.alsoIn, ...e.value.first.onlyIn]
+              .contains(_fileName(path)))
+        e.key: e.value,
+  };
+  final Set<String> labels = <String>{
+    if (held.contains('rows')) ...runnerKeysOf(generated.rowJobs),
+    for (final List<RunRow> rows in rowsOf.values)
+      for (final RunRow row in rows) runnerKeyOf(row),
+  };
+  return <String, String>{
+    ...generated.blocks,
+    for (final MapEntry<String, List<RunRow>> e in rowsOf.entries)
+      'rows-of-${e.key}':
+          matrixLinesText(e.value, release: isReleaseWorkflow(path)),
+    if (rowsOf.isNotEmpty)
+      'runner-labels':
+          "runner-labels: '${(labels.toList()..sort()).join(' ')}'\n",
+    if (held.contains('strangers-rows'))
+      'runner-labels': generated.strangersRunnerLabels,
+    'gate-needs': gateNeedsLine(text, <String>[
+      for (final RowJob job in held.contains('strangers-rows')
+          ? generated.strangersJobs
+          : generated.rowJobs)
+        job.id,
+    ]),
+  };
+}
 
 /// The text of the model's probe file, or a `stale-probe` problem when it
 /// cannot be rendered.
@@ -1388,7 +1416,7 @@ int _write(Model model, Map<String, String> runnerLabels) {
   final List<Problem> problems = <Problem>[
     ...analysis.derived.problems,
     ...analysis.generated.problems,
-    ..._releaseProblems(model),
+    ..._rowsOfProblems(model),
     ..._strangersProblems(model, analysis.generated),
   ];
   final Map<String, String> changed = <String, String>{};
@@ -1399,7 +1427,7 @@ int _write(Model model, Map<String, String> runnerLabels) {
     }
     final String after = rewrite(
       text,
-      _blocksFor(text, analysis.generated),
+      _blocksFor(path, text, analysis.generated),
       problems,
       path,
     );

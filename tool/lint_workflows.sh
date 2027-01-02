@@ -961,7 +961,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
       else
         [ "$value" = "$label" ] || continue
       fi
-      finding "$f" "$(line_of "$f" 1 "$label")" "$label is a Mac label written by hand; the model writes a Mac job: a row of tool/support.yaml, with at_release for a release"
+      finding "$f" "$(line_of "$f" 1 "$label")" "$label is a Mac label written by hand; the model writes a Mac job: a row of tool/support.yaml, written into this workflow with also_in or only_in"
     done
   done < <(yq -o=json '.' <<<"$by_hand" 2>/dev/null | jq -r '
     (.on // {} | objects | [.workflow_dispatch, .workflow_call] | .[] | objects | .inputs.runner // empty

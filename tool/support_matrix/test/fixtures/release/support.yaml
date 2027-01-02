@@ -8,10 +8,10 @@ runners:
   macos-15:     { title: macos-arm64, at: { system: macos } }
 
 checks:
-  compile-macos: { group: compile, title: macOS libraries, world: build, at: { system: macos }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", at_release: also }
-  compile-ios:   { group: compile, title: iOS libraries,   world: build, at: { system: macos }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", at_release: also }
-  compile-linux: { group: compile, title: Linux libraries, world: build, at: { system: linux }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", at_release: also }
-  accept:        { group: accept,  title: Build,           world: accept, kind: test, subject: artifact, timeout_minutes: 45, not_in_check: "it builds apps against released files", at_release: only }
+  compile-macos: { group: compile, title: macOS libraries, world: build, at: { system: macos }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", also_in: [release.yml] }
+  compile-ios:   { group: compile, title: iOS libraries,   world: build, at: { system: macos }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", also_in: [release.yml] }
+  compile-linux: { group: compile, title: Linux libraries, world: build, at: { system: linux }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", also_in: [release.yml] }
+  accept:        { group: accept,  title: Build,           world: accept, kind: test, subject: artifact, timeout_minutes: 45, not_in_check: "it builds apps against released files", only_in: [release.yml] }
 
 worlds:
   build:

@@ -257,6 +257,29 @@ Model parseModel(String yamlText,
   );
 }
 
+/// The workflow file names of [map]'s [key] (`also_in`, `only_in`); empty when
+/// the check has none.
+List<String> _workflowNames(Map<String, Object?> map, String key, String path) {
+  if (!map.containsKey(key)) {
+    return const <String>[];
+  }
+  final List<String> names = _texts(map[key], '$path.$key');
+  if (names.isEmpty) {
+    throw FormatException('$path.$key: names at least one workflow');
+  }
+  final RegExp file = RegExp(r'^[A-Za-z0-9._-]+\.ya?ml$');
+  for (final String name in names) {
+    if (!file.hasMatch(name)) {
+      throw FormatException(
+          "$path.$key: \"$name\" is not a workflow's file name; name the workflow's file, such as release.yml");
+    }
+  }
+  if (names.toSet().length != names.length) {
+    throw FormatException('$path.$key: names a workflow twice');
+  }
+  return names;
+}
+
 /// The `no_virtual_mac` of a check or a row: why it never runs in a machine, one
 /// line, or null when it states none.
 String? _noVirtualMac(Map<String, Object?> map, String path) {
@@ -801,7 +824,8 @@ Check _check(
     'no_virtual_mac',
     'roadmap',
     'virtual_mac_minutes',
-    'at_release',
+    'also_in',
+    'only_in',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -844,17 +868,14 @@ Check _check(
       ? _permissions(map['permissions'], '$path.permissions')
       : const <String, String>{};
   final String? noVirtualMac = _noVirtualMac(map, path);
-  AtRelease? atRelease;
-  if (map.containsKey('at_release')) {
-    final String value = _string(map['at_release'], '$path.at_release');
-    atRelease = switch (value) {
-      'also' => AtRelease.also,
-      'only' => AtRelease.only,
-      _ => throw FormatException('$path.at_release: "$value" is not also or only'),
-    };
-    if (world == null) {
-      throw FormatException('$path.at_release: the check has no world, so no rows to write into a release');
-    }
+  final List<String> alsoIn = _workflowNames(map, 'also_in', path);
+  final List<String> onlyIn = _workflowNames(map, 'only_in', path);
+  if (alsoIn.isNotEmpty && onlyIn.isNotEmpty) {
+    throw FormatException('$path.only_in: a check has also_in or only_in, not both');
+  }
+  if ((alsoIn.isNotEmpty || onlyIn.isNotEmpty) && world == null) {
+    throw FormatException(
+        '$path.${alsoIn.isNotEmpty ? 'also_in' : 'only_in'}: the check has no world, so no rows to write into a workflow');
   }
   final bool onForks =
       map.containsKey('on_forks') ? _flag(map['on_forks'], '$path.on_forks') : false;
@@ -886,7 +907,8 @@ Check _check(
     noVirtualMac: noVirtualMac,
     roadmap: _roadmap(map, path),
     virtualMacMinutes: _virtualMacMinutes(map, path),
-    atRelease: atRelease,
+    alsoIn: alsoIn,
+    onlyIn: onlyIn,
   );
 }
 

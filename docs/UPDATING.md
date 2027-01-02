@@ -147,11 +147,56 @@ Move every `whuppi/ci` ref to `@v18.0.0`, the ones in `.github/row-steps.yml` to
 6. A machine, and an Android phone beside it, reaches no address of its runner: a test that used a service of the runner runs that service in the machine, where the phone reaches it with `adb reverse`.
 7. Pass no `virtual-macs` input; the workflow lint refuses it in a repository of whuppi.
 
-**Mac jobs written by hand.** Everyone does these: the workflow lint refuses a Mac label written by hand in any workflow, in a `runs-on`, a matrix `runner` and a `runner` input's choices. Take macOS out of the choices of a manual run (`debug-ssh.yml`, say). A Mac job of a workflow of your own that is no release (a nightly run, a measurement) becomes a check of the model with its rows. A release's Mac jobs become rows the tool writes:
+**Mac jobs written by hand.** Everyone does these: the workflow lint refuses a Mac label written by hand in any workflow, in a `runs-on`, a matrix `runner` and a `runner` input's choices. Take macOS out of the choices of a manual run (`debug-ssh.yml`, say). Every other Mac job, in a release, a nightly run or a measurement, becomes rows the tool writes into that workflow:
 
-1. In `tool/support.yaml`, give each check that the release runs `at_release: also` (the checks run it too) or `at_release: only`, with rows on the runners it needs. Name the release workflow under `generated:`.
-2. In the release workflow, add a `plan` job and the marker blocks `runner-labels` and `release-<check>`, as [Release rows](../tool/support_matrix/README.md#release-rows) shows, and give the matrix jobs `needs: [plan]`, `runs-on: ${{ matrix.runner }}` and `row: ${{ toJSON(matrix) }}`. Delete the matrix lines written by hand, and take a Mac label out of the choices of a `runner` input. Give a make target that takes a factor's value a default (`ROW ?= linux`).
+1. In `tool/support.yaml`, make each make target of the job a check with a world and rows on the runners it needs, and name the workflow: `only_in: [sizes.yml]` runs it there alone, `also_in: [release.yml]` in the checks too. Name the workflow under `generated:`.
+2. In the workflow, add a `plan` job and the marker blocks `runner-labels` and `rows-of-<check>`, as [Rows in a workflow of yours](../tool/support_matrix/README.md#rows-in-a-workflow-of-yours) shows, and give the matrix job `needs: [plan]`, `runs-on: ${{ matrix.runner }}` and `row: ${{ toJSON(matrix) }}`. Delete the matrix lines written by hand. The triggers, the conditions and the uploads stay yours.
 3. Run `make support-write`.
+
+For a job that ran `make sizes` on `macos-15`, once a week:
+
+```yaml
+# tool/support.yaml
+generated: [.github/workflows/checks.yml, .github/workflows/sizes.yml]
+checks:
+  sizes: { group: sizes, title: Sizes, world: sizes, kind: budget, subject: artifact, timeout_minutes: 60, only_in: [sizes.yml] }
+```
+
+```yaml
+# .github/workflows/sizes.yml, beside its own `on:`
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      runners: ${{ steps.plan.outputs.runners }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        uses: whuppi/ci/actions/plan@vX.Y.Z
+        with:
+          event: ${{ github.event_name }}
+          variables: ${{ toJSON(vars) }}
+          holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}
+          # support:begin runner-labels
+          # support:end runner-labels
+  sizes:
+    needs: [plan]
+    strategy:
+      matrix:
+        include:
+          # support:begin rows-of-sizes
+          # support:end rows-of-sizes
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: whuppi/ci/actions/row@vX.Y.Z
+        with:
+          row: ${{ toJSON(matrix) }}
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+```
+
+Two things differ from a job written by hand. A matrix line is one make target, so a job that ran two in a row becomes one job for each. A make target takes an argument from a factor of its world alone, so a fixed argument becomes a target of its own.
 
 ## Moving to 17.0.0
 

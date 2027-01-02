@@ -36,12 +36,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # support:begin release-compile-macos
-          # support:end release-compile-macos
-          # support:begin release-compile-ios
-          # support:end release-compile-ios
-          # support:begin release-compile-linux
-          # support:end release-compile-linux
+          # support:begin rows-of-compile-macos
+          # support:end rows-of-compile-macos
+          # support:begin rows-of-compile-ios
+          # support:end rows-of-compile-ios
+          # support:begin rows-of-compile-linux
+          # support:end rows-of-compile-linux
     name: "compile: ${{ matrix.name }}"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
@@ -64,8 +64,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # support:begin release-accept
-          # support:end release-accept
+          # support:begin rows-of-accept
+          # support:end rows-of-accept
     name: "accept: ${{ matrix.name }}"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}

@@ -303,12 +303,13 @@ Set<String> runnerKeysOf(List<RowJob> jobs) => <String>{
         for (final RunRow row in job.rows) _runnerKey(row),
     };
 
-/// The matrix lines of the rows of one check, as the release workflow's job
-/// takes them under `matrix: include:`: the fields of the checks' rows, with
-/// `cache: off`, since a release builds from nothing.
-String releaseRowsText(List<RunRow> rows) => <String>[
+/// The matrix lines of the rows of one check, as a job of a workflow the
+/// package writes takes them under `matrix: include:`: the fields of the checks'
+/// rows, with `cache: off` in a release workflow ([release]), since a release
+/// builds from nothing.
+String matrixLinesText(List<RunRow> rows, {required bool release}) => <String>[
       for (final RunRow row in rows)
-        '- { ${_matrixFields(row, release: true).join(', ')} }\n',
+        '- { ${_matrixFields(row, release: release).join(', ')} }\n',
     ].join();
 
 /// The matrix fields of one row, in the order the rows of a workflow have

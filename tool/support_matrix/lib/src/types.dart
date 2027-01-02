@@ -119,15 +119,6 @@ class Proof {
   final String? write;
 }
 
-/// Where a check's rows run beside the checks: `at_release`.
-enum AtRelease {
-  /// In the checks and in the release.
-  also,
-
-  /// In the release alone.
-  only,
-}
-
 /// A `make` target the gate knows about.
 class Check {
   /// Creates a check.
@@ -149,16 +140,21 @@ class Check {
     this.onForks = false,
     this.noVirtualMac,
     this.virtualMacMinutes,
-    this.atRelease,
+    this.alsoIn = const <String>[],
+    this.onlyIn = const <String>[],
     this.roadmap,
   });
 
   /// The roadmap text that names the missing work behind [noVirtualMac].
   final String? roadmap;
 
-  /// Whether the check's rows are written into the release workflow too, or
-  /// alone (`at_release`); null for a check the release does not run.
-  final AtRelease? atRelease;
+  /// The workflows, by file name, that the check's rows are written into beside
+  /// the checks (`also_in`); empty for none.
+  final List<String> alsoIn;
+
+  /// The workflows, by file name, that the check's rows are written into in
+  /// place of the checks (`only_in`); empty for none.
+  final List<String> onlyIn;
 
   /// Why the check's rows never run in a virtual Mac in place of their
   /// label (`no_virtual_mac`); null for a check whose rows may.
@@ -1065,11 +1061,15 @@ class RunRow {
     this.virtualMac,
     this.noVirtualMacWhy,
     this.needsKey = false,
-    this.atRelease,
+    this.alsoIn = const <String>[],
+    this.onlyIn = const <String>[],
   });
 
-  /// The check's `at_release`.
-  final AtRelease? atRelease;
+  /// The check's `also_in`.
+  final List<String> alsoIn;
+
+  /// The check's `only_in`.
+  final List<String> onlyIn;
 
   /// The runner key when it is a label the places file claims, which the row
   /// claims and its first step compares with the machine it runs on.
