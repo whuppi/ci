@@ -26,8 +26,6 @@ printf '#!/usr/bin/env bash\necho Avail\necho "${FREE:-0}"\n' > "$dir/bin/df"
 printf '#!/usr/bin/env bash\n[ -n "${MOUNTED:-}" ]\n' > "$dir/bin/mountpoint"
 chmod +x "$dir"/bin/*
 : > "$dir/kvm"
-echo "flags : fpu avx avx2 bmi1" > "$dir/cpuinfo"
-echo "flags : fpu avx bmi1" > "$dir/old-cpuinfo"
 
 # run <expected exit> <script> [VAR=value...] -- [arguments]
 run() {
@@ -36,7 +34,7 @@ run() {
   while [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
   : > "$dir/calls"
-  env -u RUNNER_ENVIRONMENT -u RUNNER_OS PATH="$dir/bin:$PATH" CALLS="$dir/calls" MACOS_VM_KVM="$dir/kvm" MACOS_VM_CPUINFO="$dir/cpuinfo" \
+  env -u RUNNER_ENVIRONMENT -u RUNNER_OS PATH="$dir/bin:$PATH" CALLS="$dir/calls" MACOS_VM_KVM="$dir/kvm" \
     ${vars[@]+"${vars[@]}"} bash "$scripts/$script" "$@" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$script: exit $got, expected $want"; }
 }
@@ -57,11 +55,8 @@ hasnt "$dir/calls" "ignore_msrs"
 ok "the arm64 machine gets its tools, and neither Ubuntu's qemu nor the switch of KVM"
 run 1 prepare_host.sh INPUTS_ARCH=arm64 MACOS_VM_KVM="$dir/no-device" --
 has "$dir/out" "gives no KVM"
-run 1 prepare_host.sh INPUTS_ARCH=arm64 MACOS_VM_CPUINFO="$dir/old-cpuinfo" --
-has "$dir/out" "no AVX2"
 hasnt "$dir/calls" "apt "
-run 0 prepare_host.sh MACOS_VM_CPUINFO="$dir/old-cpuinfo" --
-ok "an arm64 machine is refused before anything is installed when KVM or AVX2 is missing"
+ok "an arm64 machine is refused before anything is installed when KVM is missing"
 
 run 1 clear_disk.sh --
 has "$dir/out" "runs on a GitHub-hosted Linux runner only"

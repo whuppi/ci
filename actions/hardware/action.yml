@@ -1,7 +1,7 @@
 name: Hardware
 description: >
-  Says in one line what the runner is, and holds a Mac against the label its row
-  claims. actions/row-setup calls it once it has read the row, so a row and a
+  Says in one line what the runner is, holds a Linux host against what the machine it
+  boots needs of the processor, and a Mac against the label its row claims. actions/row-setup calls it once it has read the row, so a row and a
   package that calls row-setup and row-run itself both have it.
 
 inputs:
@@ -24,6 +24,15 @@ runs:
     # What the row runs on, for a reader who asks why it was slow.
     - shell: bash
       run: bash "$GITHUB_ACTION_PATH/machine.sh"
+
+    # A host that cannot run the machine is red before anything is fetched.
+    - name: Check the processor against what the machine needs
+      if: runner.os == 'Linux' && (inputs.virtual-mac != '' || inputs.macos-vm != '')
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/judge_hardware.sh"
+      env:
+        ROW_VIRTUAL_MAC: ${{ inputs.virtual-mac }}
+        ROW_MACOS_VM: ${{ inputs.macos-vm }}
 
     # A Mac that is not the system the row claims is red before anything is
     # installed. A row that runs in the macOS machine is compared inside it
