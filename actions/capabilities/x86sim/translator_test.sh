@@ -124,6 +124,7 @@ pins "$ref"
 X86SIM_TRANSLATOR_LIMIT=60 run 0 "$here/install_translator.sh"
 [ "$(cat "$dir/state/x86sim/appimage/usr/lib/libarm64jit.so")" = "our library" ] || fail "the release's library was not replaced"
 [ -f "$dir/state/x86sim/translator.sha256" ] || fail "no checksum for the check"
+has "$dir/out" "it replaces $(printf 'theirs\n' | openssl dgst -sha256 -r | cut -c1-16)"
 ok "the pinned archive is fetched by its digest and put over the release's library"
 
 # mapped <pid> <library text>: a process that has that library mapped
@@ -142,6 +143,8 @@ has "$dir/out" "2 processes run the pinned translator"
 mapped 12 theirs
 run 1 "$here/check_translator.sh"
 has "$dir/out" "process 12 has another translator mapped"
+has "$dir/out" "from /x/libarm64jit.so"
+has "$dir/out" "1 of 3 processes have another translator mapped"
 ok "every process must have the pinned library, and one at least"
 
 pins ""

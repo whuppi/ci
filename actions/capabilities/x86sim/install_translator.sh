@@ -84,7 +84,9 @@ built_for="$(cat "$work/x86sim-version")"
 
 found=0
 while IFS= read -r file; do
+  was="$(sha256_of "$file")"
   cp "$work/libarm64jit.so" "$file"
+  echo "x86sim: it replaces ${was:0:16}"
   echo "x86sim: our translator is in $file"
   found=$((found + 1))
 done < <(find "$state/appimage" -type f -name libarm64jit.so)

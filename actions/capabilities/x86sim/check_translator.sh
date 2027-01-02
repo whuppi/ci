@@ -32,15 +32,21 @@ proc="${X86SIM_PROC:-/proc}"
 as_root="$(as_root X86SIM)"
 
 seen=0
+others=0
 for maps in "$proc"/[0-9]*/maps; do
   folder="${maps%/maps}"
   # A process that ends between the listing and the read has no maps left: nothing to say.
-  range="$($as_root awk '$6 ~ "/libarm64jit[.]so$" { print $1; exit }' "$maps" 2> /dev/null)" || continue
-  [ -n "$range" ] || continue
+  line="$($as_root awk '$6 ~ "/libarm64jit[.]so$" { print $1, $6; exit }' "$maps" 2> /dev/null)" || continue
+  [ -n "$line" ] || continue
+  range="${line%% *}" path="${line#* }"
   got="$($as_root openssl dgst -sha256 -r "$folder/map_files/$range" 2> /dev/null | cut -d' ' -f1)" || continue
   [ -n "$got" ] || continue
   seen=$((seen + 1))
-  [ "$got" = "$want" ] || die "process ${folder##*/} has another translator mapped (${got:0:16}), not the pinned one (${want:0:16})"
+  [ "$got" != "$want" ] || continue
+  others=$((others + 1))
+  name="$($as_root cat "$folder/comm" 2> /dev/null)" || name="?"
+  echo "x86sim: process ${folder##*/} has another translator mapped (${got:0:16}), not the pinned one (${want:0:16}): $name, from $path"
 done
 [ "$seen" -gt 0 ] || die "no process has the translator mapped, so it cannot be told which one runs"
+[ "$others" -eq 0 ] || die "$others of $seen processes have another translator mapped than the pinned one (the lines above)"
 echo "x86sim: $seen processes run the pinned translator"

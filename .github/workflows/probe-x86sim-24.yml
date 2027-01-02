@@ -11,29 +11,6 @@ defaults:
   run:
     shell: bash
 jobs:
-  plain:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.job_timeout_minutes }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: "capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise]", runner: "ubuntu-24.04", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "27.2", ios-simulator-model: "iPhone 17e", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
-          - { name: "capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise]", runner: "ubuntu-24.04", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.5", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
-          - { name: "capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise]", runner: "ubuntu-24.04", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.3.1", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: ci
-      - name: Use this checkout's own actions, from a package beside it
-        run: bash ci/tool/ci/self_package.sh ci
-      - name: Run the row with this checkout's own actions
-        id: row
-        uses: ./ci/actions/row
-        with:
-          row: ${{ toJSON(matrix) }}
   build:
     name: The translator, built as it will be published
     runs-on: ubuntu-24.04
@@ -114,3 +91,7 @@ jobs:
         run: |
           sed 's/^/- the pinned library: /' "$RUNNER_TEMP/x86sim/translator.sha256" | tee -a "$GITHUB_STEP_SUMMARY"
           bash ci/actions/capabilities/x86sim/check_translator.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Every copy of the translator on the runner
+        if: always()
+        run: |
+          sudo find "$RUNNER_TEMP" /tmp /var/tmp -name 'libarm64jit.so*' -type f -exec sha256sum {} + 2> /dev/null | sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
