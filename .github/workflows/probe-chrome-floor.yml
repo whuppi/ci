@@ -1,0 +1,80 @@
+name: Probe, which system call ends Chromium 92 in its sandbox on Ubuntu 24.04, and what ends that
+# Chromium 92's GPU process ends with exit 159 on ubuntu-24.04 with its sandbox on. Its source allows rseq
+# and has no line for clone3, which glibc 2.34 and newer make every thread with. Each variant opens the
+# page of ci's own check. "today" must fail with 159, and the traced run must name the system call. The
+# last step runs the floor as a row of ci, inside the ubuntu-20.04 machine (glibc 2.31).
+on:
+  push:
+    branches: [probe/chrome-floor]
+permissions:
+  contents: read
+env:
+  CI_REF: f5cd476f47d80595077637c258f76dc7ceebeaa3
+jobs:
+  variants:
+    name: Chromium 92 variants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: Install the floor Chromium with ci's own script
+        shell: bash
+        working-directory: ci
+        run: |
+          set -euo pipefail
+          command -v strace > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq strace; }
+          RUNNER_OS=Linux RUNNER_ARCH=X64 INPUTS_FLOOR=92 INPUTS_PINS_FILE="$PWD/tool/versions.env" \
+            RESULT_FILE="$RUNNER_TEMP/chrome.result" bash actions/capabilities/chrome/install_chrome.sh
+          cat "$RUNNER_TEMP/chrome.result"
+          { getconf GNU_LIBC_VERSION; uname -r; sysctl kernel.apparmor_restrict_unprivileged_userns; } || echo "a line of the machine was not read"
+      - name: The variants
+        shell: bash
+        working-directory: ci
+        run: |
+          set -uo pipefail
+          P="$RUNNER_TEMP/probe"; mkdir -p "$P"
+          chrome="$(sed -n 's/^executable=//p' "$RUNNER_TEMP/chrome.result")"
+          [ -x "$chrome" ] || { echo "::error::no floor Chromium was installed"; exit 1; }
+          : > "$P/results"
+          # variant <name> <words before the program> <switches after its arguments>
+          variant() {
+            local name="$1" before="$2" after="$3" status=0 gpu
+            printf '#!/usr/bin/env bash\nexec %s "%s" "$@" %s\n' "$before" "$chrome" "$after" > "$P/$name"
+            chmod +x "$P/$name"
+            echo "::group::$name"
+            CHROME_EXECUTABLE="$P/$name" CHROME_PAGE_LIMIT=60 bash actions/capabilities/chrome/check_chrome_page.sh > "$P/$name.log" 2>&1 || status=$?
+            cat "$P/$name.log"
+            echo "::endgroup::"
+            gpu="$(grep -oE 'exit_code=[0-9]+' "$P/$name.log" | sort | uniq -c | tr -s ' \n' ' ')"
+            if [ "$status" = 0 ]; then echo "$name: the page's script ran; process exits: ${gpu:-none}" >> "$P/results"
+            else echo "$name: failed; process exits: ${gpu:-none}; $(grep -m1 '::error::' "$P/$name.log" | sed 's/::error:://')" >> "$P/results"; fi
+          }
+          variant today "" ""
+          variant traced "strace -f -qq -e trace=none -e signal=SIGSYS -o $P/sigsys" ""
+          variant rseq-off "env GLIBC_TUNABLES=glibc.pthread.rseq=0" ""
+          variant no-seccomp "" "--disable-seccomp-filter-sandbox"
+          variant no-gpu-sandbox "" "--disable-gpu-sandbox"
+          variant no-sandbox "" "--no-sandbox"
+          echo "--- system calls that raised SIGSYS (count, call)"
+          calls="$(grep -oE 'si_syscall=[A-Za-z0-9_]+' "$P/sigsys" | sort | uniq -c)"
+          echo "${calls:-none}"
+          grep -m3 'SIGSYS' "$P/sigsys" | cut -c1-300
+          { echo "## Chromium 92 on ubuntu-24.04"; cat "$P/results"; echo; echo "SIGSYS: ${calls:-none}"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          bad=0
+          for name in today traced rseq-off no-seccomp no-gpu-sandbox no-sandbox; do
+            grep -q "^$name: " "$P/results" || { echo "::error::no result for $name"; bad=1; }
+          done
+          grep -q '^today: failed; process exits: .*exit_code=159' "$P/results" || { echo "::error::as today did not fail with 159"; bad=1; }
+          [ -n "$calls" ] || { echo "::error::the traced run names no system call"; bad=1; }
+          grep -q "^no-sandbox: the page's script ran" "$P/results" || { echo "::error::the control without a sandbox did not run the page"; bad=1; }
+          exit "$bad"
+      - name: Use that checkout's own actions, from a package beside it
+        if: always()
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The floor in the ubuntu-20.04 machine
+        if: always()
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"probe","make":"check-chrome-floor","chrome":"92","linux-vm":"ubuntu-20.04","linux-packages":"libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0","timeout_minutes":25}'
