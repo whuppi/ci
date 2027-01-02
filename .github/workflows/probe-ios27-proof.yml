@@ -1,0 +1,229 @@
+name: Probe, the emulator with the ascending serial port, as a row runs it
+on:
+  push:
+    branches: [probe/ios27-proof]
+permissions: {}
+# The emulator is built in this run from ci's pins, with probe/serial-port.patch on its QEMU,
+# packed as the published archive is packed, and unpacked where a row unpacks it.
+#   emulator  that build and that archive
+#   qtest     QEMU's own test of the capability lists, on the patched tree, then on the tree
+#             with the serial port's reordering taken out, where it must fail
+#   phone     six Macs of macOS 27.2 and two of macOS 26 as the control: a phone's first boot
+#             as a row sets it up, and five pages in Safari, each in a Safari started anew.
+#             A job is green only with five pages out of five.
+env:
+  CI_REF: 5a1076a53c07305d0f9202560fe6911f96252d07
+  PINS: |
+    CIRRUS_MACOS_TAHOE_XCODE_27_2_DIGEST="sha256:f8315a2f627daf64ab2c4e11d29a4d267953902a16151ee28fcdd7185927c317"
+defaults:
+  run:
+    shell: bash
+jobs:
+  emulator:
+    name: the emulator, built and packed
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: probe-src, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: Build ci's emulator, with the patch on its QEMU
+        run: |
+          S=ci/actions/capabilities/macos-vm
+          bash "$S/clear_disk.sh" --keep-tools
+          python3 -I - "$S/build_arm64_emulator.sh" <<'EOF'
+          import sys
+          path = sys.argv[1]
+          text = open(path).read()
+          line = 'at_commit "$source/vendor/qemu" qemu-reims-vgpu "$REIMS_VGPU_QEMU_COMMIT"\n'
+          assert text.count(line) == 1, "the build no longer fetches QEMU so"
+          patched = 'git -C "$source/vendor/qemu" apply --verbose "$GITHUB_WORKSPACE/probe-src/probe/serial-port.patch"\n'
+          open(path, "w").write(text.replace(line, line + patched))
+          EOF
+          bash "$S/build_arm64_emulator.sh" "$RUNNER_TEMP/work" "$RUNNER_TEMP/emulator"
+          "$RUNNER_TEMP/emulator/qemu-system-aarch64" -device virtio-serial-pci,help 2>&1 | grep x-ascending-capabilities ||
+            { echo "::error::the built emulator offers no switch on virtio-serial-pci"; exit 1; }
+          bash "$S/pack_image.sh" pack "$RUNNER_TEMP/emulator" "$RUNNER_TEMP/pieces"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: emulator, path: "${{ runner.temp }}/pieces/", retention-days: 7 }
+
+  qtest:
+    name: QEMU's test of the capability lists
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: probe-src, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The patched QEMU and the test
+        run: |
+          source ci/tool/versions.env
+          bash ci/tool/ci/apt_install.sh git ninja-build pkg-config libglib2.0-dev libpixman-1-dev python3-venv flex bison
+          git init -q qemu
+          git -C qemu fetch -q --depth 1 https://github.com/whuppi/qemu-reims-vgpu "$REIMS_VGPU_QEMU_COMMIT"
+          git -C qemu checkout -q FETCH_HEAD
+          git -C qemu apply --verbose "$GITHUB_WORKSPACE/probe-src/probe/serial-port.patch"
+          mkdir qemu/build
+          (cd qemu/build && ../configure --target-list=x86_64-softmmu --disable-docs > configure.log 2>&1) ||
+            { tail -40 qemu/build/configure.log; exit 1; }
+          ninja -C qemu/build qemu-system-x86_64 tests/qtest/virtio-pci-caps-test
+      - name: It passes with the patch
+        run: |
+          cd qemu/build
+          QTEST_QEMU_BINARY=./qemu-system-x86_64 tests/qtest/virtio-pci-caps-test --tap -k | tee pass.txt
+          grep -E "^ok [0-9]+ .*virtio-pci-caps/serial/ascending" pass.txt
+      - name: It fails with the reordering taken out
+        run: |
+          python3 -I - qemu/hw/virtio/virtio-serial-pci.c <<'EOF'
+          import sys
+          path = sys.argv[1]
+          text = open(path).read()
+          line = "        pci_link_capabilities_ascending(&vpci_dev->pci_dev);\n"
+          assert text.count(line) == 1
+          open(path, "w").write(text.replace(line, ""))
+          EOF
+          ninja -C qemu/build qemu-system-x86_64
+          cd qemu/build
+          code=0
+          QTEST_QEMU_BINARY=./qemu-system-x86_64 tests/qtest/virtio-pci-caps-test --tap -k > fail.txt 2>&1 || code=$?
+          cat fail.txt
+          [ "$code" != 0 ] && grep -E "^not ok [0-9]+ .*virtio-pci-caps/serial/ascending" fail.txt ||
+            { echo "::error::the test passed without the reordering, so it proves nothing"; exit 1; }
+
+  phone:
+    name: macOS ${{ matrix.macos }} phone ${{ matrix.copy }}
+    needs: emulator
+    runs-on: ubuntu-26.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { copy: 1, system: "macos-golden-gate-xcode:27.2", macos: "27" }
+          - { copy: 2, system: "macos-golden-gate-xcode:27.2", macos: "27" }
+          - { copy: 3, system: "macos-golden-gate-xcode:27.2", macos: "27" }
+          - { copy: 1, system: "macos-tahoe-xcode:27.2", macos: "26" }
+          - { copy: 4, system: "macos-golden-gate-xcode:27.2", macos: "27" }
+          - { copy: 5, system: "macos-golden-gate-xcode:27.2", macos: "27" }
+          - { copy: 6, system: "macos-golden-gate-xcode:27.2", macos: "27" }
+          - { copy: 2, system: "macos-tahoe-xcode:27.2", macos: "26" }
+    env:
+      ROW_IOS_SIMULATOR: "true"
+      ROW_IOS_SIMULATOR_RUNTIME: newest
+      ROW_IOS_SIMULATOR_MODEL: iPhone 17e
+      ROW_CACHE: "off"
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: ${{ matrix.system }}
+      MACOS_VM_MACOS: ${{ matrix.macos }}
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "600"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - name: The processor
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r), macOS ${{ matrix.macos }}" |
+            tee "$RUNNER_TEMP/out/phases.txt" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/out/phases.txt"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: emulator, path: "${{ runner.temp }}/pieces" }
+      - name: The pins, the package and the scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe" pkg
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          printf '%s' "$PINS" >> ci/tool/versions.env
+          cp -R ci pkg/ci
+          (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          mkdir -p pkg/probe
+          # The row's target in the guest: the setup has booted one phone.
+          cat > pkg/probe/cold.sh <<'EOF'
+          set -uo pipefail
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          udid="$(xcrun simctl list devices booted -j | jq -r '.devices[][] | .udid' | head -1)"
+          mkdir -p test-results
+          say() { echo "probe: $(date +%s) $*" | tee -a test-results/probe.txt; }
+          [ -n "$udid" ] || { say "NOT MEASURED: no phone is booted"; exit 1; }
+          say "macOS $(sw_vers -productVersion), $(xcodebuild -version | head -1), device $udid"
+          for i in 1 2 3 4 5; do
+            xcrun simctl terminate "$udid" com.apple.mobilesafari > /dev/null 2>&1 || true
+            sleep 10
+            t=$(date +%s)
+            if IOS_SIMULATOR_PAGE_LIMIT=100 IOS_SIMULATOR_UDID="$udid" bash "$S/prove_safari_page.sh" > "test-results/page-$i.log" 2>&1; then
+              say "page $i: $(($(date +%s) - t)) s"
+            else
+              say "page $i: FAILED after $(($(date +%s) - t)) s: $(grep -E '::error::' "test-results/page-$i.log" | tail -1 | cut -c1-260)"
+            fi
+          done
+          say "kernel_task $(ps -axo %cpu,comm | awk '$2 == "kernel_task" { print $1 }') % of a processor"
+          EOF
+          printf '\nprobe-row:\n\t@bash probe/cold.sh\n' >> pkg/Makefile
+      - name: Host, system and the emulator of this run
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          # The archive, unpacked as fetch_image.sh unpacks a fetched one. Its digest file makes
+          # fetch_image.sh take the folder as the image that is named.
+          mkdir -p "$MACOS_VM_IMAGE_DIR"
+          sed -n 's/ plain$//p' "$RUNNER_TEMP/pieces/index.txt" |
+            while IFS= read -r piece; do zstd -q -d -c "$RUNNER_TEMP/pieces/$piece"; done | tar -xf - -C "$MACOS_VM_IMAGE_DIR"
+          [ -s "$MACOS_VM_IMAGE_DIR/qemu-system-aarch64" ] || { echo "::error::the archive holds no emulator"; exit 1; }
+          find "$MACOS_VM_IMAGE_DIR" -maxdepth 1 -type f -exec chmod a-w {} +
+          digest="sha256:$(sha256sum "$RUNNER_TEMP/pieces/index.txt" | cut -d' ' -f1)"
+          echo "$digest" > "$MACOS_VM_IMAGE_DIR/digest"
+          echo "INPUTS_IMAGE=ghcr.io/whuppi/ci/macos-arm64-emulator@$digest" >> "$GITHUB_ENV"
+          INPUTS_IMAGE="ghcr.io/whuppi/ci/macos-arm64-emulator@$digest" bash prepare_arm64.sh
+          echo "PHASE system and emulator: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The machine and its screen
+        run: |
+          T=$SECONDS
+          RESULT_FILE="" bash ci/actions/capabilities/macos-vm/boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; exit 1; }
+          "$MACOS_VM_IMAGE_DIR/qemu-system-aarch64" -device virtio-serial-pci,help 2>&1 | grep x-ascending-capabilities ||
+            { echo "::error::this machine's emulator is not the patched one"; exit 1; }
+          echo "PHASE boot of macOS and its screen: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: A phone's first boot, as a row sets it up, and five pages
+        working-directory: pkg
+        run: |
+          T=$SECONDS; code=0
+          ROW_TIMEOUT=120 bash ../ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh probe-row 2>&1 | tee "$OUT/row.txt" || code=$?
+          echo "PHASE phone and pages: $((SECONDS - T)) s, exit $code" | tee -a "$OUT/phases.txt"
+      - name: The record, and the bar
+        if: always()
+        run: |
+          export vm="$MACOS_VM_DIR"
+          source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+          # ci brings test-results back only when the row's setup passed, and a failed boot's
+          # record is written during the setup: take every one from the guest itself.
+          mkdir -p "$OUT/guest"
+          bounded 600 vm_ssh 'cd /Users/runner && find . -type d -name test-results -prune -print0 | tar --null -T - -cf -' > "$RUNNER_TEMP/probe/guest.tar" 2>/dev/null &&
+            tar -C "$OUT/guest" -xf "$RUNNER_TEMP/probe/guest.tar" || echo "NOT MEASURED: no record came from the guest" | tee -a "$OUT/phases.txt"
+          cp "$vm/qemu.log" "$OUT/qemu.log" 2>/dev/null || true
+          find "$OUT/guest" -name probe.txt -exec cat {} + > "$OUT/probe.txt" 2>/dev/null || true
+          passed="$(grep -cE "page [1-5]: [0-9]+ s$" "$OUT/probe.txt" || true)"
+          failed_boots="$(find "$OUT/guest" -name 'ios-simulator-failed-boot-*-bootstatus.log' | wc -l | tr -d ' ')"
+          {
+            echo '```'; cat "$OUT/phases.txt"; cut -c1-330 "$OUT/probe.txt"
+            echo "pages passed: $passed of 5; failed boots: $failed_boots"; echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+          [ "$passed" = 5 ] || { echo "::error::$passed pages of 5 passed"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "phone-${{ matrix.macos }}-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
