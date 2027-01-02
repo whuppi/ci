@@ -14,9 +14,14 @@
 #     and its queued jobs are cancelled with it. Such a job looks exactly like
 #     a not-acquired one by shape (no runner, no steps), so the run's own
 #     conclusion is the guard, and the annotations are the second.
+#   - a run is re-run only while it is the newest of its workflow on its ref,
+#     whatever started it: a push, the schedule, a person or a pull request. The
+#     new attempt of an older run joins the ref's concurrency group and cancels
+#     every job of the newer one. A pull request's runs are on the pull request's
+#     ref and the others on the branch's, so the two are counted apart, and so
+#     are the branches of the same name in two forks.
 #   - a pull request's run is re-run only while its commit is the head of a pull
-#     request. The new attempt of a replaced run joins the pull request's
-#     concurrency group and cancels the jobs of the newer commit.
+#     request, since a closed or moved pull request has no newer run to show it.
 #   - a job cancelled at its timeout-minutes (its annotations name the limit)
 #     is a failed job everywhere below, and a run that ended cancelled because
 #     of one is retried like a failed run.
@@ -131,6 +136,21 @@ fi
 if [ "$conclusion" != "failure" ] && [ -z "$timed" ]; then
   echo "retry_run: run $run ended '$conclusion'; a cancelled or green run is never re-run"
   exit 0  # passes: a cancelled or green run is never re-run
+fi
+
+# The run's place: its workflow, its number in it, and the ref it is on. A branch is
+# read URI-encoded, and a fork that is gone has no name.
+place=$($GH api "repos/$repo/actions/runs/$run" \
+  --jq '"\(.workflow_id) \(.run_number) \(.head_repository.full_name // "-") \(.event | startswith("pull_request")) \(.head_branch | @uri)"')
+read -r workflow number source pull branch <<<"$place"
+[[ "$workflow" =~ ^[0-9]+$ && "$number" =~ ^[0-9]+$ && "$source" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|-)$ && "$pull" =~ ^(true|false)$ && -n "$branch" ]] ||
+  { echo "retry_run: run $run has no readable workflow, number and ref: $place" >&2; exit 1; }
+# GitHub lists the runs newest first, so a newer one is on the first page.
+newest=$($GH api "repos/$repo/actions/workflows/$workflow/runs?branch=$branch&per_page=100" \
+  --jq "[.workflow_runs[] | select((.head_repository.full_name // \"-\") == \"$source\" and (.event | startswith(\"pull_request\")) == $pull) | .run_number] | max // 0")
+if [ "$newest" != "$number" ]; then
+  echo "retry_run: run $run is number $number of its workflow, and the newest on its ref is $newest; an older run is never re-run, since that would cancel the newer one"
+  exit 0  # passes: a run that is not the newest is never re-run
 fi
 
 query=$($GH api "repos/$repo/actions/runs/$run" \

@@ -6,7 +6,9 @@
 # cancelled run never re-run unless a job timed out, a person-cancelled job never
 # re-run, a timed-out job a failure in a later attempt, a later
 # attempt re-running only the dropped jobs by id, a real failure of a later
-# attempt left red, the attempt bound, a pull request's run re-run only while its
+# attempt left red, the attempt bound, a run re-run only while it is the newest of its
+# workflow on its ref, whether a push, the schedule, a person or a pull request started it
+# or a newer one, a pull request's run re-run only while its
 # commit is still the head of a pull request, an unreadable annotations read falling
 # back to the shape, a call GitHub answers with a 5xx tried again within the
 # bound and one it answers with a 4xx not, a re-run GitHub took although it
@@ -38,6 +40,7 @@ if [ "$1" = api ]; then
   case "$path" in
     */actions/runs/[0-9]*/*) file=jobs ;;
     */actions/runs/[0-9]*) file=run ;;
+    */actions/workflows/*/runs\?*) file=runs; printf '%s\n' "$path" > "$f/runs.asked" ;;
     */pulls\?*) file=pulls; printf '%s\n' "$path" > "$f/pulls.asked" ;;
     */check-runs/*) id=${path#*/check-runs/}; file=ann${id%%/*} ;;
   esac
@@ -58,9 +61,21 @@ check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAI
 has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }  # passes: a predicate answers yes
 lacks() { ! has "$1" "$2"; }
 
-set_run() { # conclusion attempt
-  printf '{"conclusion":"%s","run_attempt":%s}' "$1" "$2" > "$dir/f/run"
+# place <event> <head repository>: where a run stands, as the API says it
+place() { printf '"workflow_id":7,"run_number":10,"event":"%s","head_branch":"feat/a+b","head_repository":{"full_name":"%s","owner":{"login":"%s"}}' "$1" "$2" "${2%/*}"; }
+set_run() { # conclusion attempt [event]
+  printf '{"conclusion":"%s","run_attempt":%s,%s}' "$1" "$2" "$(place "${3:-push}" o/r)" > "$dir/f/run"
 }
+# set_runs <number:event:head repository>...: the workflow's runs on the branch
+set_runs() {
+  local run items=""
+  for run in "$@"; do
+    IFS=: read -r number event source <<< "$run"
+    items="$items${items:+,}{\"run_number\":$number,\"event\":\"$event\",\"head_repository\":{\"full_name\":\"$source\"}}"
+  done
+  printf '{"workflow_runs":[%s]}' "$items" > "$dir/f/runs"
+}
+set_runs 10:push:o/r
 
 cat > "$dir/f/jobs" <<'EOF'
 {"jobs":[
@@ -171,8 +186,9 @@ rm "$dir/f/ann5002.fail"
 # a pull request's run: the timed-out run of a commit that a newer push
 # replaced is left alone, and the same run is re-run while its commit is the head
 set_pull_run() { # conclusion attempt
-  printf '{"conclusion":"%s","run_attempt":%s,"event":"pull_request","head_sha":"aaa1","head_branch":"feat/a+b","head_repository":{"owner":{"login":"someone"}}}' "$1" "$2" > "$dir/f/run"
+  printf '{"conclusion":"%s","run_attempt":%s,"head_sha":"aaa1",%s}' "$1" "$2" "$(place pull_request someone/r)" > "$dir/f/run"
 }
+set_runs 10:pull_request:someone/r
 cat > "$dir/f/jobs" <<'EOF'
 {"jobs":[
  {"database_id":5005,"name":"pkg: Idle (ubuntu-x64)","conclusion":"cancelled","runner_name":"GitHub Actions 5","steps":[{"name":"wait","conclusion":"cancelled"}]},
@@ -194,6 +210,38 @@ unread() { ! GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/retry_run.sh" 
 : > "$dir/log"
 check "a pull request list that cannot be read fails the step" unread
 check "and nothing reruns" lacks "$(cat "$dir/log")" "rerun"
+
+# a run is re-run only while it is the newest of its workflow on its ref, whatever started it:
+# the new attempt of an older one joins the ref's concurrency group and cancels the newer
+set_run failure 1
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[{"database_id":5001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","runner_name":"GitHub Actions 1","steps":[{"name":"make","conclusion":"failure"}]}]}
+EOF
+rm "$dir/f/pulls.fail"
+for event in push schedule workflow_dispatch; do
+  set_run failure 1 "$event"
+  set_runs 11:workflow_dispatch:o/r 10:"$event":o/r
+  run_case
+  check "a run a $event started, with a newer run on its ref, is left alone" lacks "$log" "rerun"
+  check "and the message names both numbers" has "$out" "is number 10 of its workflow, and the newest on its ref is 11"
+  set_runs 10:"$event":o/r 9:push:o/r
+  run_case
+  check "the newest run a $event started is re-run" has "$log" "run rerun 42 --repo o/r --failed"
+done
+check "the workflow's runs on the run's branch are asked for" has "$(cat "$dir/f/runs.asked")" "actions/workflows/7/runs?branch=feat%2Fa%2Bb&per_page=100"
+# a pull request's runs are on another ref than the branch's, and a fork's branch is its own
+set_run failure 1
+set_runs 12:pull_request:o/r 11:push:someone/r 10:push:o/r
+run_case
+check "a newer run of the pull request or of a fork's branch cancels nothing, so the run is re-run" has "$log" "run rerun 42 --repo o/r --failed"
+set_runs 9:push:o/r
+run_case
+check "a list that does not hold the run says nothing about newer ones, so nothing reruns" lacks "$log" "rerun"
+rm "$dir/f/runs"
+: > "$dir/log"
+check "runs that cannot be read fail the step" unread
+check "and nothing reruns" lacks "$(cat "$dir/log")" "rerun"
+set_runs 10:push:o/r
 
 # a call that GitHub answers with a 5xx is tried again, whatever it reads
 times() { grep -c -- "$1" "$dir/f/refused" 2>/dev/null || true; }
