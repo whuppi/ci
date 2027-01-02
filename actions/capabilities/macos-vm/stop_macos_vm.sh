@@ -39,6 +39,8 @@ if end "$pid"; then
 else
   echo "macos-vm: the machine was already gone"
 fi
+# What the machine's user tried to reach and was refused, its phone's emulator among it.
+bash "$(dirname "$0")/../../../tool/ci/refused_ports.sh" macos-vm
 held="${pidfile%pid}held"
 if [ -f "$held" ]; then
   kill "$(cat "$held")" 2>/dev/null || true  # passes: the connection may have ended with the machine

@@ -453,11 +453,6 @@ List<SourceFile> _sourceFiles(Model model) {
   ];
 }
 
-/// The rows the strangers' workflow leaves out, from the tool's own table.
-RoadRule _roadRule() => RoadRule.parse(File(
-        '${File.fromUri(Platform.script).parent.parent.path}/data/strangers_rows.yml')
-    .readAsStringSync());
-
 /// The names and years of the systems' releases, from the tool's own table.
 SystemReleases _systemReleases() =>
     systemReleasesOfTool(File.fromUri(Platform.script).parent.parent.path);
@@ -813,7 +808,6 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     _rowStepsText(model, stepProblems),
     _systemReleases(),
     ref == null ? '' : _strangersStepText(model, ref),
-    _roadRule(),
   );
   final List<Problem> artifactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[

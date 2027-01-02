@@ -46,9 +46,15 @@ done
 for port in "$@"; do
   rule -p tcp -d 127.0.0.1 --dport "$port" -j RETURN
 done
-rule -m addrtype --dst-type LOCAL -j REJECT
-rule -d 169.254.0.0/16 -j REJECT
-rule -d 168.63.129.16 -j REJECT
+# refuse <match words…>: refused, and logged first, so tool/ci/refused_ports.sh can name
+# what was tried.
+refuse() {
+  rule "$@" -m limit --limit 20/second -j LOG --log-prefix "ci-refused: "
+  rule "$@" -j REJECT
+}
+refuse -m addrtype --dst-type LOCAL
+refuse -d 169.254.0.0/16
+refuse -d 168.63.129.16
 sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j "$chain" 2> /dev/null ||
   sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -j "$chain"
 printf '%s:%s\n' "$uid" "$gid"

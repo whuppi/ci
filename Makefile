@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check-commit-people check test-guards test-tools test-dart-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
+.PHONY: support support-write check-rust-vm check-row check-phone-walls check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check-commit-people check test-guards test-tools test-dart-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
 
 DART ?= dart
 export DART
@@ -57,6 +57,10 @@ check-rust:
 	@cd "$(PACKAGE_ROOT)" && RUST_ENGINE_GLOB=fixture_engine bash "$(CURDIR)/actions/capabilities/rust/check_rust.sh"
 check-row:
 	@bash actions/row/check_row.sh
+# In a row whose phone runs beside a virtual Mac, run from the Mac: nothing of the runner
+# and no address of the cloud opens from the phone's shell.
+check-phone-walls:
+	@bash actions/capabilities/android-emulator/check_phone_walls.sh
 check-sdk-floor:
 	@bash actions/capabilities/fvm/check_sdk_floor.sh
 check-unpack-zip:

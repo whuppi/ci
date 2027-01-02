@@ -41,8 +41,11 @@ iptables -A CI_GUEST -p udp --dport 53 -m addrtype --dst-type LOCAL -j RETURN
 iptables -A CI_GUEST -p udp -d 168.63.129.16 --dport 53 -j RETURN
 iptables -A CI_GUEST -p tcp --dport 53 -m addrtype --dst-type LOCAL -j RETURN
 iptables -A CI_GUEST -p tcp -d 168.63.129.16 --dport 53 -j RETURN
+iptables -A CI_GUEST -m addrtype --dst-type LOCAL -m limit --limit 20/second -j LOG --log-prefix ci-refused: 
 iptables -A CI_GUEST -m addrtype --dst-type LOCAL -j REJECT
+iptables -A CI_GUEST -d 169.254.0.0/16 -m limit --limit 20/second -j LOG --log-prefix ci-refused: 
 iptables -A CI_GUEST -d 169.254.0.0/16 -j REJECT
+iptables -A CI_GUEST -d 168.63.129.16 -m limit --limit 20/second -j LOG --log-prefix ci-refused: 
 iptables -A CI_GUEST -d 168.63.129.16 -j REJECT
 iptables -C OUTPUT -m owner --uid-owner 996 -j CI_GUEST
 iptables -I OUTPUT -m owner --uid-owner 996 -j CI_GUEST'

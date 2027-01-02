@@ -25,4 +25,5 @@ if end "$pid"; then
 else
   echo "linux-vm: the machine was already gone"
 fi
+bash "$(dirname "$0")/../../../tool/ci/refused_ports.sh" linux-vm
 rm -f "$pidfile"

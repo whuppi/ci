@@ -70,7 +70,6 @@ Generated generateBlocks(
   String rowSteps = '',
   SystemReleases systemReleases = const SystemReleases(<String, List<SystemRelease>>{}, <ArchEnd>[]),
   String strangersSteps = '',
-  RoadRule road = const RoadRule(),
 ]) {
   final List<Problem> problems = <Problem>[];
   final List<Check> notInCheck = <Check>[
@@ -83,7 +82,7 @@ Generated generateBlocks(
       if (row.atRelease != AtRelease.only) row,
   ], virtualMacs: model.virtualMacs);
   final List<RowJob> strangers =
-      model.virtualMacs ? strangersJobsOf(jobs, road) : const <RowJob>[];
+      model.virtualMacs ? strangersJobsOf(jobs) : const <RowJob>[];
   final List<String> strangersLabels = runnerKeysOf(strangers).toList()..sort();
   final Map<String, List<RunRow>> released = <String, List<RunRow>>{};
   for (final RunRow row in rows) {
@@ -158,7 +157,7 @@ Generated generateBlocks(
   },
       problems,
       rowJobs: jobs,
-      planTable: planTableJson(jobs, virtualMacs: model.virtualMacs, road: road),
+      planTable: planTableJson(jobs, virtualMacs: model.virtualMacs),
       notices: hostedNotices(rows),
       releaseRunnerLabels: "runner-labels: '${releaseLabels.join(' ')}'\n",
       strangersJobs: strangers,

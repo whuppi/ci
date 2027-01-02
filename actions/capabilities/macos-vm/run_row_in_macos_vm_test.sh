@@ -21,6 +21,8 @@ here="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$here" "$dir/ci/actions/row-run" "$dir/ci/tool/ci"
 cp "$real"/*.sh "$here/"
 cp "$root/actions/row-run/row_limit.sh" "$dir/ci/actions/row-run/"
+mkdir -p "$dir/ci/actions/capabilities/android-emulator"
+cp "$root/actions/capabilities/android-emulator/phone_user.sh" "$dir/ci/actions/capabilities/android-emulator/"
 cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$root/tool/ci/guest_output.sh" \
   "$root/tool/ci/take_results.sh" "$root/tool/ci/take_results.py" "$dir/ci/tool/ci/"
 printf 'make\nfvm\ttrue\nlinux-packages\nandroid-emulator\tfalse\napi-level\nios-simulator\tfalse\n' > "$dir/ci/tool/row_keys.txt"
@@ -129,7 +131,7 @@ echo key > "$dir/home/.android/adbkey"
 echo key > "$dir/home/.android/adbkey.pub"
 for name in adb_start emulator_version; do echo "echo '$name' \"\$INPUTS_API_LEVEL\" >> \"\$CALLS\"" > "$phone/$name.sh"; done
 cat > "$phone/emulator.sh" <<'STUB'
-echo "emulator $1 firefox=$INPUTS_FIREFOX_ANDROID reconcile=$INPUTS_RECONCILE make=$ROW_MAKE" >> "$CALLS"
+echo "emulator $1 firefox=$INPUTS_FIREFOX_ANDROID reconcile=$INPUTS_RECONCILE make=$ROW_MAKE user=${PHONE_USER:-} server=${ADB_SERVER_SOCKET:-}" >> "$CALLS"
 [ -z "${AT_LIMIT:-}" ] || exit 124
 bash -c "$2"
 STUB
@@ -139,6 +141,7 @@ has "$dir/calls" "emulator_version 34"
 has "$dir/calls" "/Users/runner/android-sdk/cmdline-tools/latest"
 has "$dir/calls" "mkdir -p ~/.android"
 has "$dir/calls" "emulator run firefox=false reconcile=false make=probe"
+has "$dir/calls" "make=probe user=ci-guest server=tcp:127.0.0.1:5038"
 [ "$(tail -n 1 "$dir/calls" | cut -c1-7)" = "test -d" ] || fail "the results were not looked for last"
 grep -n "" "$dir/calls" | awk -F: '/-setup.sh$/ { s = $1 } /emulator run/ { e = $1 } /\.sh probe$/ { t = $1 } END { exit !(s < e && e < t) }' || { cat "$dir/calls" >&2; fail "setup, phone and target ran in another order"; }
 ok "a row with a phone sets the guest up, boots the phone on the host, then runs the target in the guest"

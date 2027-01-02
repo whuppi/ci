@@ -20,8 +20,8 @@ The judgement is here and not in the page, so a test can give the counts.
 Usage: page_server.py <requests file> <port file>
 
 Each request is one line of <requests file>: the path, a tab and the user agent.
-The port, which the system picks, is written to <port file> once the server
-listens. It listens on this machine's own address alone, and runs until it is
+The port, PAGE_PORT or one the system picks, is written to <port file> once the
+server listens. It listens on this machine's own address alone, and runs until it is
 ended.
 """
 
@@ -86,9 +86,11 @@ class Handler(BaseHTTPRequestHandler):
 # one that a browser opens and leaves silent holds up no other.
 class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True
+    # A fixed PAGE_PORT is taken again by the report's page, just after the proof's.
+    allow_reuse_address = True
 
 
-with Server(("127.0.0.1", 0), Handler) as server:
+with Server(("127.0.0.1", int(os.environ.get("PAGE_PORT") or 0)), Handler) as server:
     # Renamed into place, so a reader never sees the file without its port.
     with open(sys.argv[2] + ".part", "w") as port:
         port.write(str(server.server_address[1]) + "\n")

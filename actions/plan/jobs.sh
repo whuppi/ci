@@ -70,11 +70,7 @@ if [ "$strangers_mode" = true ]; then
     echo '[]'
     exit 0  # passes: the rows are the own run's, which the gate of that workflow judges
   fi
-  left="$(jq -r '[.jobs[] | .strangers_left_out // 0] | add // 0' "$table")"
-  if [ "$left" -gt 0 ]; then
-    echo "::notice::plan: $left rows that need the image key boot an Android phone on the runner and are left out here: that phone is outside the closed user, so the machine would reach the runner through it (docs/ARCHITECTURE.md, \"A stranger's rows that need the key\")" >&2
-  fi
-  jq -c '[.jobs[] | select((.needs_key // false) and (.same_repository | not) and .strangers != false) | .id] | sort' "$table"
+  jq -c '[.jobs[] | select((.needs_key // false) and (.same_repository | not)) | .id] | sort' "$table"
   exit 0  # passes: the rows of a stranger's pull request that need the key
 fi
 

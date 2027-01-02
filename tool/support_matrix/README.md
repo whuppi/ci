@@ -475,7 +475,7 @@ Every row on a label of macOS has the field `label`: the system it claims, which
 
 ### The strangers' workflow
 
-Rows that need the image key cannot run in a pull request from a fork, which gets no secret. With `virtual_macs: true` the tool writes them a second time, into the workflow that carries the block `strangers-rows` (on `pull_request_target`, beside its blocks `runner-labels` and `gate-needs`) and the environment `strangers`. The tool writes their one step, at the ref the workflow calls `whuppi/ci/actions/plan` at; `strangers_source` (`folder`, `prepare`) says where a package's tree goes in the machine, when it is not the package folder itself. A row that a machine with an encrypted image would run is then marked `needs_key`, so a run without the key leaves its job out and no hosted Mac takes it. The rows that `data/strangers_rows.yml` names are left out, and the plan says how many. What the workflow may hold is the workflow lint's to say.
+Rows that need the image key cannot run in a pull request from a fork, which gets no secret. With `virtual_macs: true` the tool writes them a second time, into the workflow that carries the block `strangers-rows` (on `pull_request_target`, beside its blocks `runner-labels` and `gate-needs`) and the environment `strangers`. The tool writes their one step, at the ref the workflow calls `whuppi/ci/actions/plan` at; `strangers_source` (`folder`, `prepare`) says where a package's tree goes in the machine, when it is not the package folder itself. A row that a machine with an encrypted image would run is then marked `needs_key`, so a run without the key leaves its job out and no hosted Mac takes it. What the workflow may hold is the workflow lint's to say.
 
 ## Release rows
 
