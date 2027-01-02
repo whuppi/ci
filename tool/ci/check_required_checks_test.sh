@@ -16,6 +16,8 @@ cat > "$dir/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FAKE_ARGS"
 if [ -n "${FAKE_FAIL:-}" ]; then echo "HTTP 500" >&2; exit 1; fi
+# The workflows the base branch has, as the contents call names them.
+case "$*" in *contents*) printf '%s\n' ${FAKE_BASE:-ci.yml pr.yml}; exit 0 ;; esac
 cat "$FAKE_RULES"
 EOF
 chmod +x "$dir/bin/gh"
@@ -217,5 +219,25 @@ prod_check() { # prod_check <name> <status wanted> <merge method> <text>
 prod_check "prod that takes merge commits only passes" 0 merge "required checks of prod match the tree: 1 names"
 prod_check "prod that takes squash merges fails, naming the merge method" 1 squash \
   'the pull_request rule on prod differs from the tree in allowed_merge_methods: live ["squash"], tree ["merge"]'
+
+# A gate on pull_request_target that the base branch does not have yet.
+# outside <trigger>: writes the workflow of that trigger.
+outside() {
+  printf 'name: Outside\non:\n  %s:\njobs:\n  gate:\n    name: "gate: Outside"\n    steps:\n      - run: echo gate\n' "$1" \
+    > "$repo/.github/workflows/outside.yml"
+}
+outside pull_request_target
+check "a pull_request_target gate that the base lacks needs no rule yet, and says so" 0 \
+  "$(pages "$(page "$all" "$nff" "$del" "$pr0")")" \
+  'check "gate: Outside" comes with a workflow that dev does not have yet'
+export FAKE_BASE="ci.yml pr.yml outside.yml"
+check "once the base has the workflow, its gate needs the rule" 1 \
+  "$(pages "$(page "$all" "$nff" "$del" "$pr0")")" \
+  'check "gate: Outside" has no rule on dev: nobody must pass it'
+unset FAKE_BASE
+outside pull_request
+check "a new pull_request gate needs its rule at once: it runs on this pull request" 1 \
+  "$(pages "$(page "$all" "$nff" "$del" "$pr0")")" \
+  'check "gate: Outside" has no rule on dev'
 
 echo "check_required_checks_test: all cases pass"

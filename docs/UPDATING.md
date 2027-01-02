@@ -116,7 +116,13 @@ Do these on the branch that moves the `whuppi/ci` pins.
            - MACOS_VM_IMAGE_KEY
    ```
 
-5. **A stranger's rows that need the key.** Where a row needs the key, `make support-write` is red (`bad-outside-block`) until the repository has the third workflow. Copy `.github/workflows/outside.yml` from whuppi/ci, keep its marker lines, name it under `generated:` and name the steps file with `outside_steps:`. State `outside: { reviewers: [...] }` under `environments:` in `.github/reviews.yml`, apply the environments and the rulesets again ([the form](ARCHITECTURE.md#a-strangers-rows-that-need-the-key)), and add `outside.yml` to `dangerous-triggers` in `.github/zizmor.yml`. The organization secret `MACOS_VM_IMAGE_KEY` must reach the repository.
+5. **A stranger's rows that need the key.** Where a row needs the key, `make support-write` is red (`bad-outside-block`) until the repository has the third workflow. Copy `.github/workflows/outside.yml` from whuppi/ci, keep its marker lines, name it under `generated:` and name the steps file with `outside_steps:`. State `outside: { reviewers: [...] }` under `environments:` in `.github/reviews.yml`, and apply GitHub's side in the order below ([the form](ARCHITECTURE.md#a-strangers-rows-that-need-the-key)), and add `outside.yml` to `dangerous-triggers` in `.github/zizmor.yml`. The organization secret `MACOS_VM_IMAGE_KEY` must reach the repository.
+
+   The order matters, and needs no bypass. `outside.yml` runs from the base branch, so it cannot run on the pull request that brings it.
+   1. Right before the merge, an admin applies the environments (`print_environments.sh`). Until the merge, other pull requests of the repository are red at `Required checks`, which finds an environment their tree does not state.
+   2. Merge. `Required checks` passes with a notice for the new gate, since the base branch does not have its workflow yet.
+   3. Right after the merge, an admin applies the rulesets (`print_ruleset.sh`), which now require `gate: Rows with the image key`. Between the merge and this, every pull request is red at `Required checks`, by design.
+   4. A pull request that was open before the merge gets the new gate when it is next pushed to, or closed and reopened.
 6. Pass no `virtual-macs` input; the workflow lint refuses it in a repository of whuppi.
 
 **A release's Mac jobs.** The workflow lint refuses a Mac label written by hand, in a release and in a manual run's runner choices too.

@@ -3,7 +3,9 @@
 # computes for a pull request into it (required_checks.sh), in both
 # directions, every name, one line each:
 #   a required name with no job: the pull requests to the branch wait on it forever;
-#   a computed name with no rule: no rule makes anybody pass it.
+#   a computed name with no rule: no rule makes anybody pass it. One exception, with
+#   a notice: the gate of a pull_request_target workflow that the branch does not
+#   have yet, which cannot run before the merge.
 # A branch with no required status checks fails and names the ruleset to
 # apply (print_ruleset.sh). So does a branch whose active rules lack
 # `non_fast_forward` (no force push) or `deletion` (no delete), or whose
@@ -83,11 +85,34 @@ while IFS= read -r name; do
   echo "::error::required check \"$name\" has no job in this repository: pull requests to $BASE would wait forever"
   status=1
 done < <(LC_ALL=C comm -23 "$work/required" "$work/expected")
+LC_ALL=C comm -13 "$work/required" "$work/expected" > "$work/unruled"
+# A gate on pull_request_target runs from the base branch, so one whose workflow
+# is not on $BASE yet cannot run on this pull request: a rule for it now would
+# hold the pull request forever. Its rule is applied right after the merge, and
+# until then every pull request is red here. Every other gate needs its rule now.
+: > "$work/later"
+if [ -s "$work/unruled" ]; then
+  gh api "repos/$REPOSITORY/contents/.github/workflows?ref=$BASE" --jq '.[].name' > "$work/on-base"
+  mkdir -p "$work/new/.github/workflows"
+  for wf in "$root"/.github/workflows/*.yml; do
+    [ -f "$wf" ] || continue  # passes: a pattern that matched no workflow
+    if grep -qxF -- "$(basename "$wf")" "$work/on-base"; then continue; fi
+    keys="$(yq -o=json '.on' "$wf" | jq -r 'if type == "object" then keys[] elif type == "array" then .[] else . end')"
+    if ! grep -qx pull_request_target <<< "$keys"; then continue; fi
+    if grep -qx pull_request <<< "$keys"; then continue; fi
+    cp "$wf" "$work/new/.github/workflows/"
+  done
+  bash "$here/required_checks.sh" "$work/new" "$BASE" > "$work/later"
+fi
 while IFS= read -r name; do
   [ -n "$name" ] || continue
+  if grep -qxF -- "$name" "$work/later"; then
+    echo "::notice::check \"$name\" comes with a workflow that $BASE does not have yet: apply the ruleset (tool/ci/print_ruleset.sh) right after the merge"
+    continue
+  fi
   echo "::error::check \"$name\" has no rule on $BASE: nobody must pass it"
   status=1
-done < <(LC_ALL=C comm -13 "$work/required" "$work/expected")
+done < "$work/unruled"
 
 if [ "$status" = 0 ]; then
   echo "required checks of $BASE match the tree: $(grep -c . "$work/required") names"
