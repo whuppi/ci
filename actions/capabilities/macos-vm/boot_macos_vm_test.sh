@@ -91,6 +91,13 @@ case "$last" in
     sleep "${TOOLS_SLEEP:-0}" ;;
   "sw_vers -productVersion"*) printf '%s\n' "${GUEST_MACOS:-27.2}"; [ -z "${NO_XCODE:-}" ] && printf 'Xcode %s\nBuild version 1A1\n' "${GUEST_XCODE:-27.2}"; exit 0 ;;
   sw_vers*) echo "a stub of macOS" ;;
+  # RESTART_AFTER=<n>: after n asks the guest answers from another start.
+  "sysctl -n kern.bootsessionuuid")
+    if [ -n "${RESTART_AFTER:-}" ] && [ "$(grep -c -F 'kern.bootsessionuuid' "$CALLS")" -gt "$RESTART_AFTER" ]; then
+      echo the-second-start
+    else
+      echo the-first-start
+    fi ;;
   # LOSE_USER=<n>: the guest closes the connection on the first n tries to make the user.
   "cat > /tmp/user.sh"*)
     cat > /dev/null
@@ -267,12 +274,25 @@ has "$dir/calls" "ssh runner: sw_vers"
 has "$dir/vm/known_hosts" "ssh-ed25519 AAAAARM"
 ok "admin makes the user runner, whose key is then used"
 made() { grep -c -F 'cat > /tmp/user.sh' "$dir/calls"; }
-run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" LOSE_USER=1
+# line_of <words> <n>: the line of the n-th call that holds the words.
+line_of() { grep -n -F -- "$1" "$dir/calls" | sed -n "$2p" | cut -d: -f1; }
+# The guest answers twice more from the start it was on, as on its way down, then from another.
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" LOSE_USER=1 RESTART_AFTER=3 MACOS_VM_RESTART_LIMIT=60
 has "$dir/out" "::warning::macos-vm: the connection was lost while the user runner was made"
-has "$dir/calls" "ssh password admin: sysctl -n kern.boottime"
+has "$dir/out" "macos-vm: the guest started again"
+hasnt "$dir/out" "no restart was seen"
 [ "$(made)" = 2 ] || fail "the user was not made once more: $(cat "$dir/calls")"
-ok "a connection lost while the user is made is waited out, the guest is asked why, and the user made again"
-run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" LOSE_USER=2
+new_start="$(line_of 'sysctl -n kern.bootsessionuuid' 4)"
+why="$(line_of 'sysctl -n kern.boottime' 1)"
+[ "$new_start" -lt "$why" ] && [ "$why" -lt "$(line_of 'cat > /tmp/user.sh' 2)" ] ||
+  fail "the guest was not waited for until it answered from another start: $(cat "$dir/calls")"
+ok "a connection lost while the user is made is waited out until the guest started again, then asked why, and the user made again"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" LOSE_USER=1 MACOS_VM_RESTART_LIMIT=1
+has "$dir/out" "::warning::macos-vm: no restart was seen in 1 seconds; the user is made again all the same"
+hasnt "$dir/out" "the guest started again"
+[ "$(made)" = 2 ] || fail "the user was not made once more: $(cat "$dir/calls")"
+ok "a guest that never starts again is waited for to the limit, which is said, and the user made again"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" LOSE_USER=2 MACOS_VM_RESTART_LIMIT=1
 has "$dir/out" "the user runner could not be made"
 [ "$(made)" = 2 ] || fail "not two tries: $(cat "$dir/calls")"
 run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" USER_EXIT=1

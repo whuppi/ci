@@ -10,6 +10,7 @@
 #
 # Usage: add_user_arm64.sh <state folder>
 : "${MACOS_VM_ARM64_TOOLS_LIMIT:=14400}"   # seconds the Command Line Tools may take in the emulator
+: "${MACOS_VM_RESTART_LIMIT:=420}"   # seconds a guest that closed ssh may take to answer from a new start; a first start took up to 275 s to answer
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -35,14 +36,30 @@ vm_wait_login || vm_fail "the user admin of the pulled system cannot log in"
 make_user() {
   vm_ssh_password 'cat > /tmp/user.sh && echo admin | sudo -S sh /tmp/user.sh' < "$here/guest_arm64_user.sh"
 }
+session() { vm_ssh_password 'sysctl -n kern.bootsessionuuid'; }
+before="$(bounded_out "$MACOS_VM_TRY_LIMIT" session)" || before=""
 made=0
 bounded "$MACOS_VM_LOGIN_LIMIT" make_user || made=$?
 # 255 is ssh's own status: the guest closed the connection under the script, as a macOS
-# that restarts on its first start does. The script may run again, so the guest is waited
-# for, asked why, and the user made once more. Any other failure is final.
+# that restarts on its first start does. Such a guest can still answer on its way down, so
+# it is waited for until it answers from another start, then asked why, and the user made
+# once more: the script may run again. Any other failure is final.
 if [ "$made" = 255 ]; then
-  echo "::warning::macos-vm: the connection was lost while the user runner was made; waiting for the guest and making it again"
-  vm_wait_login || vm_fail "the guest did not answer again after the connection was lost"
+  echo "::warning::macos-vm: the connection was lost while the user runner was made; waiting for the guest to start again"
+  deadline="$(clock_at "$MACOS_VM_RESTART_LIMIT")"
+  restarted=false
+  while vm_alive; do
+    now="$(bounded_out "$MACOS_VM_TRY_LIMIT" session 2> /dev/null)" || now=""
+    if [ -n "$before" ] && [ -n "$now" ] && [ "$now" != "$before" ]; then restarted=true; break; fi
+    if clock_past "$(clock_at)" "$deadline"; then break; fi
+    sleep "$(clock_nap "$MACOS_VM_LOGIN_PAUSE" "$deadline")"
+  done
+  if [ "$restarted" = true ]; then
+    echo "macos-vm: the guest started again"
+  else
+    echo "::warning::macos-vm: no restart was seen in $MACOS_VM_RESTART_LIMIT seconds; the user is made again all the same"
+    vm_wait_login || vm_fail "the guest did not answer again after the connection was lost"
+  fi
   why() {
     vm_ssh_password 'sysctl -n kern.boottime; last -6 reboot shutdown
       log show --last 5m --style compact --predicate "process == \"shutdown\" OR process == \"reboot\" OR eventMessage CONTAINS[c] \"system shutdown\"" 2> /dev/null | tail -n 20'
