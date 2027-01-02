@@ -1,0 +1,313 @@
+name: Probe, curing the serial port macOS 27 spins on, then a phone with the cure
+on:
+  push:
+    branches: [probe/ios27-ordered]
+permissions: {}
+# macOS 27.2's virtio PCI driver reads for ever a capability list whose links go down in address.
+# ci's machine has such a device: the virtio-serial-pci port that only carries the name Cirrus'
+# guest agent looks for at boot (without it the agent switches the Mac off), which guest_quiet.sh
+# disables on the first boot.
+#   build  ci's emulator at its pins, with the ascending order added to virtio-serial-pci
+#   This run: as it is and the built emulator alone, the two the first run did not set apart.
+#   judge  one machine, a boot a variant on the same disk: as it is, without MSI-X, the built
+#          emulator, and no port at all; exits to QEMU, kernel_task, disk, small programs, and
+#          whether the guest agent, started again, leaves the Mac up. The best by the count is
+#   phone  the same on three copies of a phone's first boot and five pages, as a row runs today.
+env:
+  CI_REF: 445fdf449f0dd7daa1b172fbe795d3ffe6b6a427
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: the emulator with the order on the port
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: Build ci's emulator, patched
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe"
+          cat > "$RUNNER_TEMP/probe/patch.py" <<'EOF'
+          import sys
+          top = sys.argv[1]
+
+
+          def edit(name, old, new):
+              path = top + "/" + name
+              text = open(path).read()
+              assert text.count(old) == 1, (name, old)
+              open(path, "w").write(text.replace(old, new))
+
+
+          edit("hw/virtio/virtio-serial-pci.c", "    VirtIOSerial vdev;\n};", "    VirtIOSerial vdev;\n    bool ascending_capabilities;\n};")
+          edit("hw/virtio/virtio-serial-pci.c", "    qdev_realize(vdev, BUS(&vpci_dev->bus), errp);\n",
+               "    qdev_realize(vdev, BUS(&vpci_dev->bus), errp);\n\n"
+               "    if (dev->ascending_capabilities && qdev_is_realized(vdev)) {\n"
+               "        pci_link_capabilities_ascending(&vpci_dev->pci_dev);\n    }\n")
+          edit("hw/virtio/virtio-serial-pci.c", "static const Property virtio_serial_pci_properties[] = {\n",
+               "static const Property virtio_serial_pci_properties[] = {\n"
+               "    DEFINE_PROP_BOOL(\"x-ascending-capabilities\", VirtIOSerialPCI,\n"
+               "                     ascending_capabilities, false),\n")
+          edit("hw/vmapple/vmapple.c", "    { \"virtio-sound-pci\", \"x-ascending-capabilities\", \"on\" },\n",
+               "    { \"virtio-sound-pci\", \"x-ascending-capabilities\", \"on\" },\n"
+               "    { \"virtio-serial-pci-base\", \"x-ascending-capabilities\", \"on\" },\n")
+          EOF
+          script=ci/actions/capabilities/macos-vm/build_arm64_emulator.sh
+          line='at_commit "$source/vendor/qemu" qemu-reims-vgpu "$REIMS_VGPU_QEMU_COMMIT"'
+          [ "$(grep -cF -- "$line" "$script")" = 1 ] || { echo "::error::the build no longer fetches QEMU so"; exit 1; }
+          python3 - "$script" <<'PY'
+          import sys
+          path = sys.argv[1]
+          text = open(path).read()
+          line = 'at_commit "$source/vendor/qemu" qemu-reims-vgpu "$REIMS_VGPU_QEMU_COMMIT"\n'
+          open(path, "w").write(text.replace(line, line + 'python3 -I "$RUNNER_TEMP/probe/patch.py" "$source/vendor/qemu"\n'))
+          PY
+          bash "$script" "$RUNNER_TEMP/build" "$RUNNER_TEMP/built"
+          # The switch must be on the port itself: the network card had it already.
+          "$RUNNER_TEMP/built/qemu-system-aarch64" -device virtio-serial-pci,help 2>&1 | grep x-ascending-capabilities ||
+            { echo "::error::the built emulator offers no switch on virtio-serial-pci"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: emulator, path: "${{ runner.temp }}/built/qemu-system-aarch64", retention-days: 7 }
+
+  judge:
+    name: judge the ways to stop it
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    outputs:
+      choice: ${{ steps.choose.outputs.choice }}
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: macos-golden-gate-xcode:27.2
+      MACOS_VM_MACOS: "27"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "600"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: emulator, path: "${{ runner.temp }}/ordered" }
+      - name: The scripts, and the port made a switch
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          P="$RUNNER_TEMP/probe"
+          chmod +x "$RUNNER_TEMP/ordered/qemu-system-aarch64"
+          file=ci/actions/capabilities/macos-vm/boot_arm64.sh
+          cat > "$P/ports.py" <<'EOF'
+          import sys
+          path = sys.argv[1]
+          text = open(path).read()
+          lines = ('  -device "virtio-serial-pci,id=tart" -chardev "null,id=tartversion"\n'
+                   '  -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0"\n')
+          assert text.count(lines) == 1, "boot_arm64.sh no longer names the port so"
+          text = text.replace(lines, "")
+          mark = 'if [ "${MACOS_VM_GRAPHICS:-false}" = true ]; then\n'
+          assert text.count(mark) == 1
+          add = ('if [ -z "${PROBE_NO_PORT:-}" ] || [ "${MACOS_VM_GRAPHICS:-false}" != true ]; then\n'
+                 '  VM_ARGS+=(-device "virtio-serial-pci,id=tart${PROBE_PORT_OPTS:-}" -chardev "null,id=tartversion"\n'
+                 '    -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0")\n'
+                 'fi\n')
+          open(path, "w").write(text.replace(mark, add + mark))
+          EOF
+          python3 -I "$P/ports.py" "$file"
+          cat > "$P/costs.c" <<'EOF'
+          #include <pthread.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <sys/mman.h>
+          #include <sys/wait.h>
+          #include <time.h>
+          #include <unistd.h>
+          static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+          static volatile long sink;
+          static int to[2], from[2];
+          static void *pong(void *unused) { char c; for (int i = 0; i < 20000; i++) { if (read(to[0], &c, 1) != 1 || write(from[1], &c, 1) != 1) break; } return unused; }
+          int main(void) {
+              double t = now(); for (int i = 0; i < 1000000; i++) sink = getppid();
+              printf("system-call %.3f us\n", (now() - t));
+              t = now(); for (int i = 0; i < 200; i++) { pid_t p = fork(); if (p == 0) { execl("/usr/bin/true", "true", (char *)0); _exit(1); } waitpid(p, 0, 0); }
+              printf("process-start %.0f us\n", (now() - t) * 1e6 / 200);
+              char c = 0; pthread_t thread; if (pipe(to) || pipe(from)) return 1; pthread_create(&thread, 0, pong, 0);
+              t = now(); for (int i = 0; i < 20000; i++) { if (write(to[1], &c, 1) != 1 || read(from[0], &c, 1) != 1) break; }
+              printf("thread-wake %.2f us\n", (now() - t) * 1e6 / 40000); pthread_join(thread, 0);
+              t = now();
+              for (int r = 0; r < 4; r++) { size_t n = 256UL << 20; char *p = mmap(0, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+                  for (size_t i = 0; i < n; i += 16384) p[i] = 1; munmap(p, n); }
+              printf("page-fault %.2f us\n", (now() - t) * 1e6 / (4.0 * (256 << 20) / 16384));
+              return 0;
+          }
+          EOF
+          cat > "$P/hmp.py" <<'EOF'
+          """Sends one command to QEMU's human monitor and prints the answer."""
+          import socket, sys, time
+
+          monitor = socket.socket(socket.AF_UNIX)
+          monitor.connect(sys.argv[1])
+          monitor.settimeout(30)
+
+
+          def until_prompt():
+              got = b""
+              while not got.endswith(b"(qemu) "):
+                  more = monitor.recv(65536)
+                  if not more:
+                      break
+                  got += more
+              return got.decode("utf-8", "replace")
+
+
+          until_prompt()
+          monitor.sendall((sys.argv[2] + "\n").encode())
+          answer = until_prompt()
+          print(answer.split("\n", 1)[1].replace("(qemu) ", "") if "\n" in answer else answer)
+          EOF
+          cat > "$P/look.sh" <<'EOF'
+          name="$1"
+          export vm="$MACOS_VM_DIR"
+          source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+          say() { echo "$name | $*" | tee -a "$OUT/result.txt"; }
+          hmp() { sudo python3 -I "$P/hmp.py" "$vm/monitor" "$1"; }
+          pid="$(cat "$vm/pid")"
+          hmp "info pci" > "$OUT/$name-pci.txt" 2>&1 || true
+          hmp "info qtree" > "$OUT/$name-qtree.txt" 2>&1 || true
+          echo "$name" > /dev/null
+          say "network devices: $(grep -E 'Ethernet controller|dev: .*net' "$OUT/$name-pci.txt" "$OUT/$name-qtree.txt" | sed 's/^[^:]*://' | tr -s ' ' | tr '\n' ';' | cut -c1-400)"
+          for _ in 1 2; do
+            say "exits to QEMU: $(sudo perf stat -x, -e kvm:kvm_userspace_exit -p "$pid" -- sleep 10 2>&1 | awk -F, '/userspace_exit/ { printf "%.0f a second", $1 / 10 }')"
+          done
+          before="$(wc -l < "$vm/qemu.log")"
+          say "trace on: $(hmp 'trace-event pci_cfg_read on' 2>&1 | tr -d '\r' | head -2 | tr '\n' ' ')"
+          sleep 1
+          hmp 'trace-event pci_cfg_read off' > /dev/null 2>&1 || true
+          tail -n "+$((before + 1))" "$vm/qemu.log" | grep pci_cfg_read > "$OUT/$name-trace.txt" || true
+          say "config reads in one second: $(wc -l < "$OUT/$name-trace.txt")"
+          sed -E 's/.*pci_cfg_read ([^ ]+) ([^ ]+) @(0x[0-9a-f]+).*/\1 \2 @\3/' "$OUT/$name-trace.txt" | sort | uniq -c | sort -rn | head -8 | while read -r line; do say "  read: $line"; done
+          EOF
+          cat > "$P/guest.sh" <<'EOF'
+          export PATH="$PATH:/usr/sbin:/sbin"
+          echo "kernel_task: $(top -l 2 -s 10 -stats pid,cpu -pid 0 | grep -E '^0 ' | tail -1 | awk '{ print $2 }') % of one processor"
+          echo "interfaces: $(ifconfig -l); up: $(ifconfig -u -l)"
+          ioreg -l -w0 -r -c IOPCIDevice | grep -E '^[ |]*\+-o|"IOName"|"vendor-id"|"device-id"' | sed 's/^[ |]*//' | head -80 > /tmp/ioreg.txt
+          [ -x /tmp/costs ] || clang -O2 -o /tmp/costs /tmp/costs.c
+          for _ in 1 2 3; do
+            /tmp/costs | tr '\n' ' '; echo
+            sync; sudo -n purge
+            perl -MTime::HiRes=time -e '
+              $t = time; system("dd if=/dev/zero of=/tmp/disk bs=1m count=256 2>/dev/null; sync"); printf "disk-write 256 MB %.2f s  ", time - $t;
+              system("sudo -n purge"); $t = time; system("dd if=/tmp/disk of=/dev/null bs=1m 2>/dev/null"); printf "disk-read %.2f s  ", time - $t;
+              $t = time; system("for i in \$(seq 1 300); do cat /tmp/costs.c >/dev/null; done"); printf "300 small programs %.2f s\n", time - $t'
+          done
+          rm -f /tmp/disk
+          EOF
+          cat > "$P/judge_one.sh" <<'EOF'
+          set -uo pipefail
+          name="$1"; export PROBE_PORT_OPTS="$2" PROBE_NO_PORT="$3"; binary="$4"
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          export vm="$MACOS_VM_DIR"
+          source "$C/macos_vm_lib.sh"
+          say() { echo "$name | $*" | tee -a "$OUT/result.txt"; }
+          score() { printf '{"name":"%s","ssh":%s,"up":%s,"exits":%s,"kernel_task":%s}\n' "$name" "$1" "$2" "${3:-null}" "${4:-null}" >> "$OUT/scores.jsonl"; }
+          if [ "$name" != as-is ]; then
+            bounded 300 vm_ssh 'sudo shutdown -h now' || true
+            MACOS_VM_END_LIMIT=600 vm_wait_end || { say "the machine before did not switch off"; bash "$C/stop_macos_vm.sh" || true; }
+            cp "$vm/qemu.log" "$OUT/before-$name-qemu.log" 2>/dev/null || true
+            # The image folder's files are root's. A binary that was not replaced would judge the wrong one.
+            sudo install -m 755 "$RUNNER_TEMP/$binary" "$MACOS_VM_IMAGE_DIR/qemu-system-aarch64" &&
+              cmp -s "$RUNNER_TEMP/$binary" "$MACOS_VM_IMAGE_DIR/qemu-system-aarch64" ||
+              { say "NOT MEASURED: the emulator was not replaced"; score false false; exit 0; }
+            say "the emulator offers the switch on the port: $("$MACOS_VM_IMAGE_DIR/qemu-system-aarch64" -device virtio-serial-pci,help 2>&1 | grep -c x-ascending-capabilities) lines"
+            if ! MACOS_VM_GRAPHICS=true bash "$C/boot_arm64.sh" "$MACOS_VM_IMAGE_DIR" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 6144 2222 > "$OUT/$name-boot.txt" 2>&1; then
+              say "did not start: $(tail -2 "$OUT/$name-boot.txt" | tr '\n' ' ' | cut -c1-200)"; score false false; exit 0
+            fi
+            began=$SECONDS
+            until bounded 60 vm_ssh true > /dev/null 2>&1; do
+              [ $((SECONDS - began)) -lt 900 ] || { say "ssh did not answer in 900 s"; score false false; exit 0; }
+              sleep 10
+            done
+            say "ssh answers after $((SECONDS - began)) s"
+          fi
+          sleep 120
+          bash "$P/look.sh" "$name"
+          exits="$(grep -E "^$name \| exits to QEMU: [0-9]+" "$OUT/result.txt" | tail -1 | grep -oE '[0-9]+ a second' | cut -d' ' -f1)"
+          vm_ssh 'cat > /tmp/costs.c' < "$P/costs.c"
+          vm_ssh 'cat > /tmp/loop.sh' < "$P/guest.sh"
+          bounded 1200 vm_ssh 'bash /tmp/loop.sh' 2>&1 | while read -r line; do say "$line"; done
+          kernel="$(grep -E "^$name \| kernel_task: [0-9.]+" "$OUT/result.txt" | tail -1 | grep -oE 'kernel_task: [0-9.]+' | grep -oE '[0-9.]+$')"
+          say "agent's daemon: $(bounded_out 60 vm_ssh 'sudo launchctl print-disabled system | grep -i tart' 2>&1 | tr -d '\t' | tr '\n' ' ')"
+          say "port in the guest: $(bounded_out 60 vm_ssh 'ioreg -l -w0 | grep -c tart-version' 2>&1 | tr '\n' ' ') lines of ioreg name it"
+          # With the port there, the daemon may run again: without it, it would switch the Mac off.
+          if [ -z "$PROBE_NO_PORT" ]; then
+            bounded 120 vm_ssh 'sudo launchctl enable system/org.cirruslabs.tart-guest-daemon; sudo launchctl bootstrap system /Library/LaunchDaemons/org.cirruslabs.tart-guest-daemon.plist' > /dev/null 2>&1 || true
+            sleep 60
+            say "with the daemon running again: $(bounded_out 60 vm_ssh 'pgrep -fl tart-guest || echo not running' 2>&1 | head -2 | tr '\n' ' ')"
+            bounded 60 vm_ssh 'sudo launchctl bootout system/org.cirruslabs.tart-guest-daemon; sudo launchctl disable system/org.cirruslabs.tart-guest-daemon' > /dev/null 2>&1 || true
+          fi
+          sleep 60
+          if bounded 60 vm_ssh true > /dev/null 2>&1; then say "still up at the end"; score true true "$exits" "$kernel"; else say "gone at the end"; score true false "$exits" "$kernel"; fi
+          EOF
+          cat > "$P/choose.py" <<'EOF'
+          import json, sys
+          scores = [json.loads(line) for line in open(sys.argv[1])]
+          passing = [s for s in scores if s["up"] and s["ssh"] and s["exits"] is not None and s["name"] != "as-is"]
+          baseline = next((s["exits"] for s in scores if s["name"] == "as-is" and s["exits"] is not None), None)
+          passing = [s for s in passing if baseline is None or s["exits"] < baseline / 4]
+          if not passing:
+              print("as-is")
+              sys.exit()
+          fewest = min(s["exits"] for s in passing)
+          near = [s["name"] for s in passing if s["exits"] <= fewest * 1.2 + 500]
+          # Near equal counts: the ordered list serves every boot of every row, leaving the port off only a screen row's second.
+          print("ordered" if "ordered" in near else min(passing, key=lambda s: s["exits"])["name"])
+          EOF
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r), macOS 27" | tee "$OUT/phases.txt"
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          bash ../../../tool/ci/apt_install.sh "linux-tools-$(uname -r)" linux-tools-common || echo "NOT MEASURED: perf could not be installed"
+          cp "$V/image/qemu-system-aarch64" "$RUNNER_TEMP/stock"
+          cp "$RUNNER_TEMP/ordered/qemu-system-aarch64" "$RUNNER_TEMP/ordered-qemu"
+          echo "PHASE fetch and unpack: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The machine and its screen
+        run: |
+          T=$SECONDS
+          RESULT_FILE="" bash ci/actions/capabilities/macos-vm/boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; exit 1; }
+          echo "PHASE boot of macOS and its screen: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: As it is
+        run: bash "$P/judge_one.sh" as-is "" "" stock
+      - name: The built emulator, its list ascending
+        run: bash "$P/judge_one.sh" ordered "" "" ordered-qemu
+      - name: The choice
+        id: choose
+        run: |
+          cat "$OUT/scores.jsonl"
+          choice="$(python3 -I "$P/choose.py" "$OUT/scores.jsonl")"
+          echo "choice=$choice" >> "$GITHUB_OUTPUT"
+          echo "CHOSEN: $choice" | tee -a "$OUT/result.txt"
+      - name: The result
+        if: always()
+        run: |
+          { echo '```'; cut -c1-400 "$OUT/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+          grep -q 'kernel_task:' "$OUT/result.txt" || { echo "::error::no boot was judged, so this job measured nothing"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: judge, path: "${{ runner.temp }}/out/", retention-days: 7 }
