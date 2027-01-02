@@ -94,6 +94,8 @@ Do these on the branch that moves the `whuppi/ci` pins. A repository on an older
 
 Move every `whuppi/ci` ref to `@v18.0.0`, the ones in `.github/row-steps.yml` too. Then run `bash tool/ci_tool.sh --root`, which fetches that release into `.ci-tool/`, and run `make support-write` after each change to the model. **An admin** marks a step that needs an admin of the repository or the organization.
 
+**The steps of a row read `env.CI_ROW`.** The generated rows jobs set `CI_ROW` from their row, and `make support-write` refuses (`row-steps`) a `.github/row-steps.yml` that still reads `matrix`: write `row: ${{ env.CI_ROW }}` for `row: ${{ toJSON(matrix) }}`, and `fromJSON(env.CI_ROW).make` for `matrix.make`. A job you write yourself keeps its `matrix`.
+
 **Caches.** Everyone does these.
 
 1. Take these row keys off `tool/support.yaml` and out of `row-overrides` in `.github/row-steps.yml`: `cache-save`, `cache-backend`, `rust-cache`, `rust-cache-save`, `rust-ghcr-target`, `registry-cache-fresh`, `registry-cache-missing`, `rust-engine-key`, `rust-engine-glob`, `rust-vendor-root`, `pods-cache`, `pods-cache-target`, `pods-cache-fresh`, `stage-key` (and the model's `stage_key`), and every `artifact-cache` key, `artifact-cache-save` among them. A row that still carries one fails by the key's name. `rust-cache-key` stays, in lower case.
@@ -115,7 +117,7 @@ Move every `whuppi/ci` ref to `@v18.0.0`, the ones in `.github/row-steps.yml` to
 **The virtual Macs.** Do these only where the repository is to use them; without the model key nothing changes.
 
 1. In `tool/support.yaml`, set `virtual_macs: true`. It is the only switch: every Mac row of the repository runs in a virtual Mac, a pull request from a fork too. No variable turns it on or off.
-2. In `.github/row-steps.yml`, give the image key by what the row says and by no machine's name, as the input `image-key` of `actions/row`, which hands it to the row's setup alone: `image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`. Do not give it in the step's `env`. A caller of `row-setup` and `row-run` on its own gives it in the `env` of `row-setup` alone. Then run `make support-write`, which writes the field `needs_key` on the rows that need it.
+2. In `.github/row-steps.yml`, give the image key by what the row says and by no machine's name, as the input `image-key` of `actions/row`, which hands it to the row's setup alone: `image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`. Do not give it in the step's `env`. A caller of `row-setup` and `row-run` on its own gives it in the `env` of `row-setup` alone. Then run `make support-write`, which writes the field `needs_key` on the rows that need it.
 3. In the plan step, pass `holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}`. Without it the plan leaves out the jobs whose rows need the key and gives a machine that needs it no row.
 4. In `.github/zizmor.yml`, allow the one secret that stands outside an environment, beside the `unpinned-uses` policy:
 

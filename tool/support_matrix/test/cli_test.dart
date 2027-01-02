@@ -171,6 +171,31 @@ void main() {
           'the rows block; add its marker lines to the workflow'));
     });
 
+    test('a row_steps file that reads the matrix is row-steps', () {
+      final Directory dir = fixtureCopy();
+      final File steps = File('${dir.path}/row-steps.yml');
+      String said(String text) {
+        steps.writeAsStringSync(text);
+        return '${gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path).stderr}';
+      }
+
+      for (final String read in <String>[
+        r'- run: echo "${{ toJSON(matrix) }}"',
+        r'- run: echo "${{ matrix.make }}"',
+        r'''- run: echo "${{ format('{0}', matrix['make']) }}"''',
+        "- if: matrix.make == 'test-fuel'\n  run: x",
+        "- if: >-\n    always() &&\n    matrix.make == 'test-fuel'\n  run: x",
+      ]) {
+        expect(said('$read\n'), contains('ERROR row-steps: row-steps.yml: the steps read the row from env.CI_ROW'), reason: read);
+      }
+      for (final String fine in <String>[
+        r'- run: echo "${{ fromJSON(env.CI_ROW).make }}"',
+        '# - run: \${{ matrix.make }}\n- run: tool/support_matrix.sh && echo the matrix.',
+      ]) {
+        expect(said('$fine\n'), isNot(contains('ERROR row-steps')), reason: fine);
+      }
+    });
+
     test('a gate with no gate-needs block is bad-gate-block', () {
       final Directory dir = fixtureCopy();
       final File wf = File('${dir.path}/full-test.yml');

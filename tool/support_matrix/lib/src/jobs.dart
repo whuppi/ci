@@ -207,6 +207,13 @@ List<RowJob> strangersJobsOf(List<RowJob> jobs) => <RowJob>[
         if (job.needsKey && !job.sameRepository) job,
     ];
 
+/// The variable of a rows job that holds its row, which the steps read: a job
+/// with a matrix sets it from its matrix, and a job without one (a draw of a
+/// machine) writes it out, so the steps are one text for both. Not `ROW`, which
+/// a make target takes as an argument (`ROW ?= web`) and an environment
+/// variable would set.
+const String rowVariable = 'CI_ROW';
+
 /// The text of every rows job, each at two spaces (the job level of a workflow
 /// under `jobs:`), with [steps] written under each job's `steps:` unchanged.
 /// [steps] holds the steps at column 0; each line gets six spaces.
@@ -252,6 +259,8 @@ String rowJobsText(List<RowJob> jobs, String steps, {String? environment}) {
     }
     out.writeln('    runs-on: \${{ matrix.runner }}');
     out.writeln('    timeout-minutes: \${{ matrix.job_timeout_minutes }}');
+    out.writeln('    env:');
+    out.writeln('      $rowVariable: "\${{ toJSON(matrix) }}"');
     out.writeln('    steps:');
     for (final String line in steps.split('\n')) {
       if (line.isNotEmpty) {

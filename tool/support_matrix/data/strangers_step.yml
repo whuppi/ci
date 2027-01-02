@@ -3,7 +3,7 @@
 # lines of the model's strangers_source, empty for none.
 - uses: whuppi/ci/actions/row@{ref}
   with:
-    row: ${{ toJSON(matrix) }}
-    image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+    row: ${{ env.CI_ROW }}
+    image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
     source-commit: ${{ github.event.pull_request.head.sha }}
 {source}

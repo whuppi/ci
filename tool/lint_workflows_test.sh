@@ -534,6 +534,14 @@ lint "$repo"
 flagged "$(capability_section "$out")" "job cap is named 'capability: Demo'" "a capability job in a reusable workflow"
 echo "ok: a capability job in a reusable workflow is a finding"
 
+repo="$work/capability-generated"
+new_repo "$repo"
+printf 'name: Demo\non:\n  workflow_dispatch:\njobs:\n  # support:begin rows\n%s\n  # support:end rows\n' "$capability_job" > "$repo/.github/workflows/demo.yml"
+git -C "$repo" add -A
+lint "$repo"
+case "$(capability_section "$out")" in *"job cap is named"*) fail "a job the support tool wrote was refused by its name: $(capability_section "$out")" ;; esac
+echo "ok: a job inside a support block may be named capability: <what>"
+
 repo="$work/capability-clean"
 new_repo "$repo"
 gate_wf "$repo" "$classes_job

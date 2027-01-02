@@ -192,6 +192,16 @@ rows_lines() {
   ' "$1"
 }
 
+# generated <file> <line>: status 0 when the line stands between a support:begin
+# marker and its end, so the support tool wrote it.
+generated() {
+  awk -v n="$2" '
+    /^[[:space:]]*# support:end / { inblock = 0 }
+    /^[[:space:]]*# support:begin / { inblock = 1 }
+    NR == n { exit !inblock }
+  ' "$1"
+}
+
 # gate_keys <file>: the key of every job named gate: <what>, one per line.
 gate_keys() {
   yq -r '(.jobs // {}) | to_entries[] | select((.value.name // "") | test("^gate: ")) | .key' "$1" 2>/dev/null
@@ -314,6 +324,8 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   while IFS=$'\t' read -r key jname; do
     [ -n "$key" ] || continue
     case "$jname" in capability:*) ;; *) continue ;; esac
+    # A row of a check of the group capability, written out by the support tool.
+    ! generated "$f" "$(key_line "$f" "$key")" || continue
     finding "$f" "$(key_line "$f" "$key")" "job $key is named '$jname'; a capability job is refused: make the check a row of the support model in tool/support.yaml"
   done < <(yq -r '(.jobs // {}) | to_entries[] | .key + "\t" + (.value.name // "-")' "$f" 2>/dev/null)
 done

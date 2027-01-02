@@ -772,8 +772,8 @@ class _Analysis {
 }
 
 /// The text of the model's `row_steps` file, the steps every rows job runs; a
-/// model with no `row_steps` key has none. A file that is missing is a
-/// `row-steps` problem.
+/// model with no `row_steps` key has none. A file that is missing, or that
+/// reads the matrix, is a `row-steps` problem.
 String _rowStepsText(Model model, List<Problem> problems) {
   final String? path = model.rowSteps;
   if (path == null) {
@@ -784,7 +784,46 @@ String _rowStepsText(Model model, List<Problem> problems) {
     problems.add(Problem('row-steps', '$path: the file does not exist'));
     return '';
   }
-  return file.readAsStringSync();
+  final String text = file.readAsStringSync();
+  if (_readsMatrix(text)) {
+    problems.add(Problem('row-steps',
+        '$path: the steps read the row from env.$rowVariable, not from matrix (toJSON(matrix) is env.$rowVariable, matrix.make is fromJSON(env.$rowVariable).make)'));
+  }
+  return text;
+}
+
+/// Whether an expression of [steps] reads the `matrix` context: one between
+/// `\${{` and `}}`, or the value of an `if:`, which needs neither. A comment is
+/// not read.
+bool _readsMatrix(String steps) {
+  final RegExp read = RegExp(r'(?<![\w.-])matrix\s*[.\[)]');
+  final List<String> lines = <String>[
+    for (final String line in steps.split('\n'))
+      if (!line.trimLeft().startsWith('#')) line,
+  ];
+  if (RegExp(r'\$\{\{.*?\}\}', dotAll: true)
+      .allMatches(lines.join('\n'))
+      .any((Match m) => read.hasMatch(m[0]!))) {
+    return true;
+  }
+  final RegExp condition = RegExp(r'^(\s*(?:- )?)if:(.*)$');
+  int? under;
+  for (final String line in lines) {
+    final Match? start = condition.firstMatch(line);
+    if (start != null) {
+      under = start[1]!.length;
+      if (read.hasMatch(start[2]!)) {
+        return true;
+      }
+    } else if (under != null && line.length - line.trimLeft().length > under) {
+      if (read.hasMatch(line)) {
+        return true;
+      }
+    } else if (line.trim().isNotEmpty) {
+      under = null;
+    }
+  }
+  return false;
 }
 
 /// Derives the rows, generates the blocks and judges every world of [model].

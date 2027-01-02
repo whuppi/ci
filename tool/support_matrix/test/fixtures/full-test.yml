@@ -26,6 +26,8 @@ jobs:
           - { name: "pkg: Unit (ubuntu-x64) [ahead]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-26.04'] }}", make: test-unit, timeout_minutes: 20, job_timeout_minutes: 24, class: ahead }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
         with:
@@ -37,7 +39,7 @@ jobs:
       - name: Read the row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
   rows-base:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan]
@@ -63,6 +65,8 @@ jobs:
           - { name: "int: Android API 37 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-example-android, android-emulator: true, api-level: "37", timeout_minutes: 40, job_timeout_minutes: 44, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
         with:
@@ -74,7 +78,7 @@ jobs:
       - name: Read the row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
   rows-pairwise:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
@@ -91,6 +95,8 @@ jobs:
           - { name: "pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-web, args: "BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm", firefox: true, timeout_minutes: 45, job_timeout_minutes: 49, class: pairwise }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
         with:
@@ -102,7 +108,7 @@ jobs:
       - name: Read the row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
   rows-portability:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan]
@@ -122,6 +128,8 @@ jobs:
           - { name: "pkg: Unit (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: test-unit, timeout_minutes: 35, job_timeout_minutes: 39, class: portability }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
         with:
@@ -133,7 +141,7 @@ jobs:
       - name: Read the row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
 # support:end rows
   gate:
     name: "gate: Checks"

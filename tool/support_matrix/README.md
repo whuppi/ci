@@ -51,7 +51,7 @@ rows:
   - { cell: native/test-stress/linux/pinned,  runner: ubuntu-24.04 }
 ```
 
-The `row_steps` file, `row-steps.yml`, holds the steps every rows job runs. The three generated files need marker lines. `checks.yml` has the block `rows`, which holds the whole rows jobs, and the block `gate-needs` inside its gate job; `ci.yml` has the block `fast`, and `Makefile` has the block `make-check`:
+The `row_steps` file, `row-steps.yml`, holds the steps every rows job runs. Each rows job sets `env: { CI_ROW: "${{ toJSON(matrix) }}" }`, and the steps read the row from it: `row: ${{ env.CI_ROW }}`, `fromJSON(env.CI_ROW).make`. The three generated files need marker lines. `checks.yml` has the block `rows`, which holds the whole rows jobs, and the block `gate-needs` inside its gate job; `ci.yml` has the block `fast`, and `Makefile` has the block `make-check`:
 
 ```yaml
 jobs:
@@ -775,7 +775,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
 | `bad-rows-block` | `check`: the model has rows and no generated file carries the `rows` block. | Add the `# support:begin rows` and `# support:end rows` marker lines at the left margin of the jobs, then run `write`. | `support_matrix.dart` |
 | `bad-gate-block` | `check`: no generated file carries the `gate-needs` block. | Add the `gate-needs` marker lines inside the gate job, then run `write`. | `support_matrix.dart` |
-| `row-steps` | The model's `row_steps` file does not exist. | Name a file of steps that exists. | `support_matrix.dart` |
+| `row-steps` | The model's `row_steps` file does not exist, or an expression of it reads `matrix`. | Name a file of steps that exists, and read the row from `env.CI_ROW`. | `support_matrix.dart` |
 | `stale-plan` | `tool/support.plan.json` does not exist or differs from what the model yields. | Run `write`. | `support_matrix.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
 | `bad-group` | A check's `group` is not lower-case letters, digits and hyphens, which the shared CI's workflow lint sorts job names by. | Write the group in that shape. | `src/names.dart` |
@@ -987,7 +987,7 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 
 | Block | Holds |
 |---|---|
-| `rows` | The whole rows jobs, one for each row class, grant, walk and stage the rows fall in and one more for those of its rows that keep the unread files, each with its `needs`, `if`, permissions, matrix and the steps of the `row_steps` file. A matrix line is `- { name: "...", runner: ..., make: ..., args: "...", <row keys>, timeout_minutes: N, class: <class> }`; `args` is left out when the row has none, a row of a macOS label has `label` after `runner`, and a row a machine may stand in for has `virtual_mac` there too, with its limits and a changed `args` as expressions of what the run uses. A file with rows and no `rows` block is `bad-rows-block`. |
+| `rows` | The whole rows jobs, one for each row class, grant, walk and stage the rows fall in and one more for those of its rows that keep the unread files, each with its `needs`, `if`, permissions, matrix, the `env` that holds the row and the steps of the `row_steps` file. A matrix line is `- { name: "...", runner: ..., make: ..., args: "...", <row keys>, timeout_minutes: N, class: <class> }`; `args` is left out when the row has none, a row of a macOS label has `label` after `runner`, and a row a machine may stand in for has `virtual_mac` there too, with its limits and a changed `args` as expressions of what the run uses. A file with rows and no `rows` block is `bad-rows-block`. |
 | `strangers-rows` | The rows jobs of the strangers' workflow: those of `rows` whose rows need the image key and no grant that writes, each under the environment `strangers`. |
 | `gate-needs` | The `needs:` line of the gate job: every other job of the workflow. A workflow with none is `bad-gate-block`. |
 | `runner-labels` | The hosted runner labels the rows ask for, for a workflow that reads them; a row a machine may stand in for asks for `<label>><machine>`. |

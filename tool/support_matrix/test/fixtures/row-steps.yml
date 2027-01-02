@@ -8,4 +8,4 @@
 - name: Read the row
   uses: ./ci/actions/row
   with:
-    row: ${{ toJSON(matrix) }}
+    row: ${{ env.CI_ROW }}

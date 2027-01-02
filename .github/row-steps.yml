@@ -11,8 +11,8 @@
   id: row
   uses: ./ci/actions/row
   with:
-    row: ${{ toJSON(matrix) }}
+    row: ${{ env.CI_ROW }}
     # The key of a machine's image, for the rows that say they need it (`needs_key`,
     # written by the support tool); empty on a pull request from a fork. An input,
     # which reaches the row's setup alone, and never the step that runs its code.
-    image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+    image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}

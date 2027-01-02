@@ -285,6 +285,8 @@ jobs:
           - { name: "capability: iOS 27.3 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['xcode-27'] }}", label: "xcode-27", make: check-ios-runtimes, args: "RUNTIMES=27.3", screen: "login", timeout_minutes: 50, job_timeout_minutes: 54, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -299,11 +301,11 @@ jobs:
         id: row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
           # The key of a machine's image, for the rows that say they need it (`needs_key`,
           # written by the support tool); empty on a pull request from a fork. An input,
           # which reaches the row's setup alone, and never the step that runs its code.
-          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-base-needs-key:
     name: ${{ matrix.name }}
     needs: [plan]
@@ -322,6 +324,8 @@ jobs:
           - { name: "action: ci_tool wrapper in macos-vm mac-15-intel (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", needs_key: true, make: check-ci-tool, args: "WHERE=mac-15-intel", headless-display: true, free-disk-space: true, macos-vm: "x64", timeout_minutes: 40, job_timeout_minutes: 44, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -336,11 +340,11 @@ jobs:
         id: row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
           # The key of a machine's image, for the rows that say they need it (`needs_key`,
           # written by the support tool); empty on a pull request from a fork. An input,
           # which reaches the row's setup alone, and never the step that runs its code.
-          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-pairwise:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
@@ -374,6 +378,8 @@ jobs:
           - { name: "capability: iOS 18.0 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.0", screen: "login", timeout_minutes: 50, job_timeout_minutes: 54, class: pairwise }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -388,11 +394,11 @@ jobs:
         id: row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
           # The key of a machine's image, for the rows that say they need it (`needs_key`,
           # written by the support tool); empty on a pull request from a fork. An input,
           # which reaches the row's setup alone, and never the step that runs its code.
-          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-pairwise-one-at-a-time:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan, rows-base]
@@ -418,6 +424,8 @@ jobs:
           - { name: "capability: iOS runtimes 26.4-26.4.1 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 'mac-26' || '' }}", label: "macos-26", make: check-ios-runtimes, args: "RUNTIMES=26.4,26.4.1", screen: "login", timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 240 || 80 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 244 || 84 }}", class: pairwise }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -432,11 +440,11 @@ jobs:
         id: row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
           # The key of a machine's image, for the rows that say they need it (`needs_key`,
           # written by the support tool); empty on a pull request from a fork. An input,
           # which reaches the row's setup alone, and never the step that runs its code.
-          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-portability:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan]
@@ -474,6 +482,8 @@ jobs:
           - { name: "capability: Chrome (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -488,11 +498,11 @@ jobs:
         id: row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
           # The key of a machine's image, for the rows that say they need it (`needs_key`,
           # written by the support tool); empty on a pull request from a fork. An input,
           # which reaches the row's setup alone, and never the step that runs its code.
-          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-portability-needs-key:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan]
@@ -510,6 +520,8 @@ jobs:
           - { name: "capability: SDK floor (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", needs_key: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && true || false }}", label: "macos-15-intel", make: check-sdk-floor, fvm-floor: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 48 || 20 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 52 || 24 }}", class: portability }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -524,11 +536,11 @@ jobs:
         id: row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
           # The key of a machine's image, for the rows that say they need it (`needs_key`,
           # written by the support tool); empty on a pull request from a fork. An input,
           # which reaches the row's setup alone, and never the step that runs its code.
-          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-sample:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan, rows-base]
@@ -546,6 +558,8 @@ jobs:
           - { name: "capability: Chrome floor (windows-x64) [sample]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-chrome-floor, chrome: "92", timeout_minutes: 15, job_timeout_minutes: 19, class: sample }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      CI_ROW: "${{ toJSON(matrix) }}"
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -560,11 +574,11 @@ jobs:
         id: row
         uses: ./ci/actions/row
         with:
-          row: ${{ toJSON(matrix) }}
+          row: ${{ env.CI_ROW }}
           # The key of a machine's image, for the rows that say they need it (`needs_key`,
           # written by the support tool); empty on a pull request from a fork. An input,
           # which reaches the row's setup alone, and never the step that runs its code.
-          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
 # support:end rows
 
   # The required check of this repository's tree. It judges every job above
