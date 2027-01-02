@@ -1,7 +1,7 @@
 name: Probe, what two Intel processors do with code that rewrites itself
 # A browser's compiler writes code, runs it and writes it again; a compile of sources does not. This times
 # that, and loads and stores a processor can stumble on, inside the arm64 machine, on the two processors
-# that are slow in Safari's tests there (Xeon 8370C, 8573C) and on two fast ones, with the host's settings
+# that are slow in Safari's tests there (Xeon 8370C, 8573C) and on the fast ones, with the host's settings
 # and whether the host gives processor counters at all.
 on:
   push:
@@ -137,14 +137,12 @@ jobs:
         }
     steps:
       - name: Is this a processor we need
-        env:
-          COPY: ${{ matrix.copy }}
         run: |
           model="$(lscpu | sed -n 's/^Model name: *//p')"
           needed=false
           case "$model" in
             *8370C* | *8573C*) needed=true ;;
-            *9V45* | *6975P*) [ "$COPY" -le 4 ] && needed=true ;;
+            *9V45* | *6975P*) needed=true ;;
           esac
           echo "NEEDED=$needed" >> "$GITHUB_ENV"
           echo "- $model: needed $needed" | tee -a "$GITHUB_STEP_SUMMARY"
