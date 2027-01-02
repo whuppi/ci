@@ -1,0 +1,32 @@
+name: Probe - a script whose error stream is closed, on this bash
+
+# A probe branch only: this file and probe/. What descriptor 2 points at on ubuntu-24.04
+# after each step guard_lib.sh takes, when a script starts with it closed.
+on:
+  push:
+    branches: ['probe/fd2']
+
+permissions: {}
+
+jobs:
+  fd2:
+    name: ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 53c93083ad01b0722af003f99c7a9e04a644d469
+          persist-credentials: false
+          path: ci
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: probe-branch
+
+      - name: Follow descriptor 2
+        shell: bash
+        run: bash probe-branch/probe/fd2.sh ci
