@@ -101,7 +101,7 @@
       "lacks": {
         "ios-simulator": "the simulator of iOS 27 opens no page in an hour on some of GitHub's processors"
       },
-      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
+      "not_shown": "macOS 27 keeps one of the 4 processors busy with the guest agent's serial port until the machine starts again for its screen, so the first start, and a row with no screen from start to end, run with one processor less; arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     },
     "mac-15-intel": {
       "for": ["macos-15-intel"],
