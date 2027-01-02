@@ -238,9 +238,9 @@ jobs:
             for f in /sys/module/kvm/parameters/* /sys/module/kvm_intel/parameters/* /sys/module/kvm_amd/parameters/*; do
               [ -r "$f" ] && echo "${f#/sys/module/}=$(cat "$f" 2> /dev/null)"
             done
-            grep -m1 '^vmx flags' /proc/cpuinfo
-            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||'
-            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 30
+            grep -m1 '^vmx flags' /proc/cpuinfo || echo "no vmx flags line"
+            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||' || echo "no vulnerabilities files"
+            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 30 || echo "nothing of KVM or Hyper-V in dmesg"
           } > "$OUT/host-settings.txt"
           T=$SECONDS
           bash prepare_host.sh
