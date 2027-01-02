@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Gives the running arm64 machine its screen: sets the guest up for it, switches the guest
-# off, and starts it again with the graphics device.
+# off, and starts it again with the graphics device, without the guest agent's port where
+# the agent is off.
 #
 # boot_macos_vm.sh calls it after the run's key is in, for a row whose level is device or
 # login (screen_level.sh says which rows). In order: guest_screen.sh writes the guest's
@@ -56,12 +57,23 @@ case "$code" in
   *) vm_fail "the guest could not be set up for its screen (exit $code)" ;;
 esac
 
+
+# The second start drops the guest agent's port (boot_arm64.sh) only where the guest says the
+# agent is off: with it on and no port, the guest shuts itself down. Anything else keeps it.
+agent_off=false
+said="$(bounded_out "$MACOS_VM_TRY_LIMIT" vm_ssh 'sudo launchctl print-disabled system')" || said=""
+if grep -qE '"org\.cirruslabs\.tart-guest-daemon" => (disabled|true)' <<< "$said"; then
+  agent_off=true
+else
+  echo "::warning::macos-vm: the guest does not say its guest agent is off, so the second start keeps the agent's port" >&2
+fi
+
 bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'sudo shutdown -h now' || true
 if ! vm_wait_end; then
   echo "macos-vm: the guest did not switch itself off in $MACOS_VM_END_LIMIT seconds, so it is ended"
   vm_quit
 fi
-MACOS_VM_GRAPHICS=true bash "$here/boot_arm64.sh" "$1" "$2" "$vm" "$4" "$5" "$6"
+MACOS_VM_AGENT_OFF="$agent_off" MACOS_VM_GRAPHICS=true bash "$here/boot_arm64.sh" "$1" "$2" "$vm" "$4" "$5" "$6"
 
 # answers, in_session: 0 for yes, 1 for not yet, 2 when the machine has ended.
 answers() {

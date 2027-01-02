@@ -46,6 +46,7 @@ Caches leave the GitHub Actions cache for one public package per repository, and
 - Changed a row's limit in an arm64 virtual Mac to 20 minutes of boot plus four times its hosted limit, so a row on a slow hosted processor finishes instead of failing at it
 - Changed the sweep of `auto-close.yml` to a script of this repository in place of `actions/stale`, which kept its state in the Actions cache; the window and the notices stay as they were
 - Added `tool/ci/print_environments.sh` and `tool/ci/check_environments.sh`, and the organisation secret `MACOS_VM_IMAGE_KEY` in `org.secrets`
+- Fixed a macOS 27 virtual Mac with a screen losing one of its processors for as long as it ran: its driver read the capability list of the guest agent's serial port for ever. The machine that is started again with the screen no longer has that port
 - Added to a failed simulator boot an account of itself, kept before the device is deleted: its log lines that name a migrator or a watchdog go to the job's log, its log files and crash reports to `test-results/`, which a failed row uploads
 - Fixed `ios-simulator-runtime: newest` failing on a Mac whose newest iOS runtime is for one phone alone (iOS 27.1 has the iPhone Duo alone): it takes the newest runtime that has the row's phone, and the log names each newer one it passed over
 - Fixed an iOS simulator that boots onto its lock screen, where it opens no app and every page failed with "Unable to launch": the device is booted once more, and fails by name if it stays locked

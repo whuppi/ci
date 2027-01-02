@@ -25,6 +25,8 @@
 #                           without it the guest starts as Apple made it (default false)
 #   MACOS_VM_GRAPHICS       `true` adds the graphics device that screen_lib.sh describes, and
 #                           with it those kernel additions (default false)
+#   MACOS_VM_AGENT_OFF      `true` leaves the guest agent's port out; screen_arm64.sh sets it
+#                           for the second start when the guest says the agent is off
 #   MACOS_VM_TRANSLATED     the file of the translated code (default translated-code in the
 #                           state folder). It grows to 15 GB at most; a row used 1 to 2
 # Overrides for the offline test: MACOS_VM_MEMINFO, the host's numbers, and MACOS_VM_CGROUP,
@@ -78,7 +80,11 @@ export VM_QEMU="$image/qemu-system-aarch64"
 fast_disk="cache=unsafe,discard=unmap"
 # Cirrus' images start tart-guest-agent as root at every boot. On macOS it looks for a
 # console port named tart-version-<2 or more>, the port Tart gives its guests, and with none
-# it sends launchd a SIGTERM, which shuts the system down. So the machine has that port.
+# it sends launchd a SIGTERM, which shuts the system down. So a machine has that port
+# until the guest says the agent is off (MACOS_VM_AGENT_OFF), which guest_quiet.sh does at
+# the first boot. Without the port macOS 27 spends no time on it: its virtio PCI driver
+# reads the port's capability list, whose links go down in address, for ever, which costs
+# one processor and some 30,000 exits to qemu a second.
 VM_ARGS=(
   -accel "rootstock,monitor=$image/rootstock.bin,store=${MACOS_VM_TRANSLATED:-$vm/qemu/translated-code},store-size=15G"
   -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
@@ -92,10 +98,12 @@ VM_ARGS=(
   -device "vmapple-virtio-blk-pci,variant=root,drive=root"
   -netdev "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:$port-:22"
   -device "virtio-net-pci,netdev=net0,romfile="
-  -device "virtio-serial-pci,id=tart" -chardev "null,id=tartversion"
-  -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0"
   -display none -serial "file:$vm/serial.log" -monitor "unix:$vm/qemu/monitor,server,nowait"
 )
+if [ "${MACOS_VM_AGENT_OFF:-false}" != true ]; then
+  VM_ARGS+=(-device "virtio-serial-pci,id=tart" -chardev "null,id=tartversion"
+    -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0")
+fi
 if [ "${MACOS_VM_GRAPHICS:-false}" = true ]; then
   source "$here/screen_lib.sh"
   screen_device "$image"

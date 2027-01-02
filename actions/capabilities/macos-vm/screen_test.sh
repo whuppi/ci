@@ -279,6 +279,8 @@ case "$last" in
   "cat > /tmp/user.sh"* | "bash -s") cat > /dev/null ;;
   "cat > /tmp/screen.sh"*) cat > "$FLAGS/sent.sh"; exit "${GUEST_EXIT:-0}" ;;
   "sudo shutdown -h now") [ -n "${NO_SHUTDOWN:-}" ] || kill "$(cat "$VM/pid")" ;;
+  # AGENT_SAYS: what launchd says of the guest agent; `nothing` is a guest that lists no such line.
+  "sudo launchctl print-disabled system") [ "${AGENT_SAYS:-}" = nothing ] || printf '\t"org.cirruslabs.tart-guest-daemon" => %s\n' "${AGENT_SAYS:-disabled}" ;;
   SSH_ORIGINAL_COMMAND=*) echo "${SESSION_SAYS:-Aqua runner}" ;;
   'echo "$(launchctl managername)'*) echo "${FORCED_SAYS:-Aqua runner}" ;;
   "stat -f %Su /dev/console") echo "${OWNER:-root}" ;;
@@ -340,6 +342,21 @@ alive || fail "no machine runs after a boot with a login"
 [ "$(count "Config.cpio")" = 1 ] || fail "the kernel additions are not on the second start alone"
 has "$dir/calls" "qemu's screen: floor=cpu window=0 driver=$dir/icd/lvp_icd.x86_64.json"
 ok "with a screen the machine starts again with the device, on lavapipe alone, with 6 GB"
+
+# The guest agent shuts the Mac down without its port, and macOS 27 spins on the port.
+[ "$(count "virtconsole,bus=tart.0")" = 1 ] || fail "the agent's port is not on the first start alone: $(cat "$dir/calls")"
+hasnt "$dir/out" "the second start keeps the agent's port"
+ok "where the guest says the agent is off, the second start has no port for it"
+for said in enabled false nothing; do
+  boot 0 MACOS_VM_SCREEN=login AGENT_SAYS="$said"
+  [ "$(count "virtconsole,bus=tart.0")" = 2 ] || fail "with '$said' the port left the second start: $(cat "$dir/calls")"
+  has "$dir/out" "the second start keeps the agent's port"
+done
+ok "where the guest does not say so, the second start keeps the port, which a warning says"
+boot 0 MACOS_VM_SCREEN=login AGENT_SAYS=true
+[ "$(count "virtconsole,bus=tart.0")" = 1 ] || fail "an older launchd's 'true' was not read as off: $(cat "$dir/calls")"
+ok "the word an older launchd gives for off is read as off"
+boot 0 MACOS_VM_SCREEN=login
 cmp "$dir/flags/sent.sh" "$scripts/guest_screen.sh" || fail "another script was sent to the guest"
 has "$dir/calls" "ssh first boot: cat > /tmp/screen.sh && bash /tmp/screen.sh login 0ffc3c4db7ceddeaa3b91f7d < /dev/null"
 has "$dir/calls" "ssh first boot: sudo shutdown -h now"
