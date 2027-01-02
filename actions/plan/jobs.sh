@@ -9,12 +9,13 @@
 # (UNREAD_ONLY) takes of these only the jobs whose rows keep the unread files; a
 # table that does not say which those are, written before the field was, names none.
 #
-# A pull request from a fork, or one Dependabot opened, is a stranger's: its own run
-# holds no key. There the jobs whose rows need it are left out, with a notice that
-# says where they run. The strangers' workflow (STRANGERS true) is the base branch's,
-# on pull_request_target: it takes exactly those jobs, of every class, when the
-# pull request is a stranger's, and none otherwise, since the pull request's own
-# run holds the key and ran them.
+# A pull request from a fork is a stranger's: its own run holds no key. There the
+# jobs whose rows need it are left out, with a notice that says where they run. The
+# strangers' workflow (STRANGERS true) is the base branch's, on pull_request_target:
+# it takes exactly those jobs, of every class, when the pull request is from a fork,
+# and none otherwise. Every other run decides by what it holds: with the key it runs
+# the rows, without it a pull request of this repository is red, but one whose run
+# Dependabot started, which GitHub gives no secret, leaves them out with the notice.
 # Inputs come in the environment:
 #   TABLE       the plan table (default tool/support.plan.json)
 #   CLASSES     the run's classes, a JSON array of text (classes.sh prints it)
@@ -22,7 +23,7 @@
 #   EVENT       the event name (github.event_name)
 #   HOLDS_KEY   true when the run holds the key of a machine's image; anything else is not
 #   STRANGERS     true in the strangers' workflow, else false
-#   PR_AUTHOR   the login that opened the pull request
+#   ACTOR       the login that caused the run (github.actor)
 #   REPOSITORY  owner/name the workflow runs in
 #   HEAD_REPO   owner/name the pull request's head branch lives in
 #   RELEASE     the version whose release the merge of this pull request starts, empty
@@ -61,12 +62,11 @@ fi
 holds=false
 [ "${HOLDS_KEY:-}" != true ] || holds=true
 
-stranger=false
-if [ "$fork" = true ] || [ "${PR_AUTHOR:-}" = "dependabot[bot]" ]; then stranger=true; fi
+stranger="$fork"
 
 if [ "$strangers_mode" = true ]; then
   if [ "$stranger" != true ]; then
-    echo "::notice::plan: this pull request is from this repository, so its own run holds the image key and ran these rows; none here" >&2
+    echo "::notice::plan: this pull request is from this repository, so its own run decides whether these rows run; none here" >&2
     echo '[]'
     exit 0  # passes: the rows are the own run's, which the gate of that workflow judges
   fi
@@ -105,7 +105,7 @@ if [ "$holds" != true ]; then
   if [ "$dropped" -gt 0 ]; then
     # A pull request of this repository is given the organization's secret, so a run
     # of one without it is a fault: a green gate would stand for rows that no run ran.
-    if [ "${EVENT:-}" = pull_request ] && [ "$stranger" != true ]; then
+    if [ "${EVENT:-}" = pull_request ] && [ "$stranger" != true ] && [ "${ACTOR:-}" != "dependabot[bot]" ]; then
       echo "::error::plan: $dropped jobs need the image key and this run of a pull request of this repository holds none: give the organization secret MACOS_VM_IMAGE_KEY to this repository (the organization's Actions secrets page), and pass holds-key: \${{ secrets.MACOS_VM_IMAGE_KEY != '' }} to the plan" >&2
       exit 1
     fi

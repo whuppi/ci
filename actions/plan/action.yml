@@ -111,7 +111,7 @@ inputs:
     required: false
     default: ''
   strangers-only:
-    description: "true in the strangers' workflow (pull_request_target, the base branch's): the run takes the jobs whose rows need the image key, and only for a pull request from a fork or from Dependabot; every other run takes none. Empty counts as false"
+    description: "true in the strangers' workflow (pull_request_target, the base branch's): the run takes the jobs whose rows need the image key, and only for a pull request from a fork; every other run takes none. Empty counts as false"
     required: false
     default: ''
   holds-key:
@@ -200,7 +200,7 @@ runs:
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         HOLDS_KEY: ${{ inputs.holds-key }}
         STRANGERS: ${{ inputs.strangers-only == 'true' }}
-        PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        ACTOR: ${{ github.actor }}
       run: |
         out="$(bash "$GITHUB_ACTION_PATH/jobs.sh")"
         echo "jobs=$out" >> "$GITHUB_OUTPUT"

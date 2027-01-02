@@ -47,9 +47,9 @@ check "a key that is said to be false or anything but true is no key" \
 pr_same=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci)
 pr_fork=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=someone/ci)
 check "a pull request of this repository with rows that need the key and no key is red" \
-  error CLASSES='["floor"]' "${pr_same[@]}" PR_AUTHOR=ann
-check "one of Dependabot, which holds no key, leaves them out instead" \
-  '["rows-floor"]' CLASSES='["floor"]' "${pr_same[@]}" PR_AUTHOR='dependabot[bot]'
+  error CLASSES='["floor"]' "${pr_same[@]}" ACTOR=ann
+check "a run that Dependabot started, which holds no key, leaves them out instead" \
+  '["rows-floor"]' CLASSES='["floor"]' "${pr_same[@]}" ACTOR='dependabot[bot]'
 check "and with the key it runs them" \
   '["rows-floor","rows-floor-key"]' CLASSES='["floor"]' "${pr_same[@]}" HOLDS_KEY=true
 
@@ -122,10 +122,10 @@ echo "ok: a run that starts no release says nothing"
 target=(EVENT=pull_request_target REPOSITORY=whuppi/ci STRANGERS=true)
 check "the strangers' workflow takes the rows that need the key, of every class, for a fork" \
   '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci HOLDS_KEY=true
-check "and for a pull request of Dependabot, which holds no key" \
-  '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci PR_AUTHOR='dependabot[bot]' HOLDS_KEY=true
+check "none for a pull request of Dependabot: its branch is this repository's" \
+  '[]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci ACTOR='dependabot[bot]' HOLDS_KEY=true
 check "none for a pull request of this repository, whose own run held the key" \
-  '[]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci PR_AUTHOR=ann HOLDS_KEY=true
+  '[]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci ACTOR=ann HOLDS_KEY=true
 check "the plan of a stranger's run holds no key, and takes the rows all the same" \
   '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci
 check "an STRANGERS that is neither true nor false is refused" error CLASSES='[]' STRANGERS=yes

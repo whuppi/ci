@@ -1,4 +1,4 @@
-# The strangers' road: the rows of a pull request from a fork (or from Dependabot)
+# The strangers' road: the rows of a pull request from a fork
 # that need the image key, which its own run does not hold. It runs on
 # pull_request_target, so this file, its rows and its steps are the base branch's,
 # and it holds nothing but the key: the runner checks nothing out, each row's
