@@ -94,7 +94,7 @@ Do these on the branch that moves the `whuppi/ci` pins. A repository on an older
 
 Move every `whuppi/ci` ref to `@v18.0.0`, the ones in `.github/row-steps.yml` too. Then run `bash tool/ci_tool.sh --root`, which fetches that release into `.ci-tool/`, and run `make support-write` after each change to the model. **An admin** marks a step that needs an admin of the repository or the organization.
 
-**The steps of a row read `env.CI_ROW`.** The generated rows jobs set `CI_ROW` from their row, and `make support-write` refuses (`row-steps`) a `.github/row-steps.yml` that still reads `matrix`: write `row: ${{ env.CI_ROW }}` for `row: ${{ toJSON(matrix) }}`, and `fromJSON(env.CI_ROW).make` for `matrix.make`. A job you write yourself keeps its `matrix`.
+**The steps of a row read `env.CI_ROW`.** The generated rows jobs set `CI_ROW` from their row, and `make support-write` refuses (`row-steps`) a `.github/row-steps.yml` that still reads `matrix`: write `row: ${{ env.CI_ROW }}` for `row: ${{ toJSON(matrix) }}`, and `fromJSON(env.CI_ROW).make` for `matrix.make`. A job you write yourself keeps its `matrix`. A row whose `hardware` may draw needs `id: row` on the step that runs `actions/row`, and a step after it that reads the row's results needs `if: steps.row.outputs.gave-back != 'true'`.
 
 **Caches.** Everyone does these.
 

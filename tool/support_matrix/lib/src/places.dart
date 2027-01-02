@@ -17,7 +17,11 @@ final String placesPath =
 class Label {
   /// Creates a label.
   const Label(this.title, this.os, this.cpu,
-      {this.version, this.tools = const <String, String>{}});
+      {this.version, this.tools = const <String, String>{}, this.drawn = false});
+
+  /// Whether its runners are many kinds, of which ci counted the shares, so a
+  /// row may draw again for one it asks for.
+  final bool drawn;
 
   /// The standard short name in row names.
   final String title;
@@ -53,7 +57,16 @@ class Machine {
     required this.secret,
     required this.lacks,
     required this.notShown,
+    this.musts = const <String, List<String>>{},
+    this.pace,
   });
+
+  /// What the processor of its host must have, by trait (`musts`); judged by
+  /// `actions/hardware` before anything is fetched.
+  final Map<String, List<String>> musts;
+
+  /// The place of the table's `pace` that measured it (`pace`), or null.
+  final String? pace;
 
   /// The machine's name, as `virtual_mac` holds it.
   final String name;
@@ -102,6 +115,39 @@ class Machine {
   }
 }
 
+/// A processor the table counted on a hosted runner.
+class Processor {
+  /// Creates a processor.
+  const Processor({required this.name, required this.match, required this.maker, required this.level, required this.share});
+
+  /// Its short name in the table and in what ci says.
+  final String name;
+
+  /// The text its own name holds, as the system reports it.
+  final String match;
+
+  /// `intel` or `amd`.
+  final String maker;
+
+  /// Its x86-64 level, or null when ci never saw one.
+  final String? level;
+
+  /// Its share of the draws counted, in percent.
+  final int share;
+}
+
+/// How fast the counted processors were, by the place that does the work.
+class Pace {
+  /// Creates the tables.
+  const Pace({this.slowFrom = 0, this.places = const <String, Map<String, Map<String, double>>>{}});
+
+  /// The multiple of the fastest processor of a place at which one is slow.
+  final double slowFrom;
+
+  /// Place name to processor name to its parts, each a multiple of the fastest.
+  final Map<String, Map<String, Map<String, double>>> places;
+}
+
 /// The labels and machines of the places file.
 class Places {
   /// Creates a table.
@@ -110,7 +156,29 @@ class Places {
     this.machines = const <String, Machine>{},
     this.claimedOs = '',
     this.login = const <String, String>{},
+    this.processors = const <String, Processor>{},
+    this.levels = const <String, List<String>>{},
+    this.pace = const Pace(),
+    this.paceByKey = const <String, String>{},
+    this.mustDraws = 1,
+    this.wishDraws = 1,
   ]);
+
+  /// How many draws a row with a must, and one with only a wish, may take.
+  final int mustDraws, wishDraws;
+
+  /// Processor name to the processor.
+  final Map<String, Processor> processors;
+
+  /// x86-64 level to the flags it adds.
+  final Map<String, List<String>> levels;
+
+  /// The measured pace of the processors.
+  final Pace pace;
+
+  /// Row key to the place of [pace] that measured what a row with it runs in
+  /// (`pace_by_key`): a simulator, say.
+  final Map<String, String> paceByKey;
 
   /// The system whose rows claim their label: their row names it, and a run
   /// compares it with the machine it finds.
@@ -173,7 +241,7 @@ Places parsePlaces(String text) {
     throw FormatException('places: ${error.message}');
   }
   final Map<String, Object?> top = _object(
-      root, 'places', const <String>{'claimed_os', 'tools', 'login', 'labels', 'machines'});
+      root, 'places', const <String>{'claimed_os', 'tools', 'login', 'labels', 'machines', 'levels', 'processors', 'pace', 'pace_by_key', 'draws'});
   final String claimed = _text(top, 'claimed_os', 'places');
   final Object? toolList = top['tools'];
   if (toolList is! List<Object?> || toolList.any((Object? t) => t is! String)) {
@@ -193,7 +261,11 @@ Places parsePlaces(String text) {
   for (final MapEntry<String, Object?> entry in _object(top['labels'], 'places.labels').entries) {
     final String at = 'places.labels.${entry.key}';
     final Map<String, Object?> map =
-        _object(entry.value, at, <String>{'title', 'os', 'cpu', 'version', ...tools});
+        _object(entry.value, at, <String>{'title', 'os', 'cpu', 'version', 'drawn', ...tools});
+    final Object drawn = map['drawn'] ?? false;
+    if (drawn is! bool) {
+      throw FormatException('$at.drawn: must be true or false');
+    }
     final String os = _text(map, 'os', at);
     final bool claims = os == claimed;
     labels[entry.key] = Label(
@@ -201,6 +273,7 @@ Places parsePlaces(String text) {
       os,
       _text(map, 'cpu', at),
       version: claims ? _text(map, 'version', at) : null,
+      drawn: drawn,
       tools: <String, String>{
         if (claims)
           for (final String tool in tools) tool: _text(map, tool, at),
@@ -212,7 +285,7 @@ Places parsePlaces(String text) {
     final String at = 'places.machines.${entry.key}';
     final Map<String, Object?> map = _object(entry.value, at, <String>{
       'for', 'host', 'keys', 'os', 'version', 'cpu', 'boot_minutes',
-      'login_minutes', 'slowdown', 'secret', 'lacks', 'not_shown', ...tools,
+      'login_minutes', 'slowdown', 'secret', 'lacks', 'not_shown', 'musts', 'pace', ...tools,
     });
     final Object? standsFor = map['for'];
     if (standsFor is! List<Object?> || standsFor.isEmpty || standsFor.any((Object? l) => l is! String)) {
@@ -245,9 +318,114 @@ Places parsePlaces(String text) {
       secret: secret,
       lacks: _texts(map['lacks'], '$at.lacks'),
       notShown: _text(map, 'not_shown', at),
+      musts: map.containsKey('musts') ? _lists(map['musts'], '$at.musts') : const <String, List<String>>{},
+      pace: map.containsKey('pace') ? _text(map, 'pace', at) : null,
     );
   }
-  return Places(labels, machines, claimed, login);
+  final Map<String, List<String>> levels =
+      top.containsKey('levels') ? _lists(top['levels'], 'places.levels') : const <String, List<String>>{};
+  final Map<String, Processor> processors = _processors(top['processors'], levels);
+  final Pace pace = _pace(top['pace'], processors);
+  final Map<String, String> byKey = top.containsKey('pace_by_key')
+      ? _texts(top['pace_by_key'], 'places.pace_by_key')
+      : const <String, String>{};
+  for (final (String, String?) named in <(String, String?)>[
+    for (final MapEntry<String, String> e in byKey.entries) ('places.pace_by_key.${e.key}', e.value),
+    for (final Machine m in machines.values) ('places.machines.${m.name}.pace', m.pace),
+  ]) {
+    if (named.$2 != null && !pace.places.containsKey(named.$2)) {
+      throw FormatException('${named.$1}: "${named.$2}" is not a place of places.pace');
+    }
+  }
+  final Set<String> words = <String>{for (final List<String> f in levels.values) ...f, ...levels.keys};
+  for (final Machine machine in machines.values) {
+    for (final MapEntry<String, List<String>> e in machine.musts.entries) {
+      if (e.key != 'has' || e.value.any((String w) => !words.contains(w))) {
+        throw FormatException('places.machines.${machine.name}.musts: only has, of the flags and levels of places.levels');
+      }
+    }
+  }
+  int must = 1, wish = 1;
+  if (top.containsKey('draws')) {
+    final Map<String, Object?> draws = _object(top['draws'], 'places.draws', const <String>{'must', 'wish'});
+    must = _count(draws, 'must', 'places.draws', 2);
+    wish = _count(draws, 'wish', 'places.draws', 2);
+  }
+  return Places(labels, machines, claimed, login, processors, levels, pace, byKey, must, wish);
+}
+
+Map<String, List<String>> _lists(Object? node, String at) => <String, List<String>>{
+      for (final MapEntry<String, Object?> e in _object(node, at).entries)
+        e.key: switch (e.value) {
+          final List<Object?> l when l.isNotEmpty && l.every((Object? w) => w is String) => l.cast<String>(),
+          _ => throw FormatException('$at.${e.key}: must be a list of words'),
+        },
+    };
+
+Map<String, Processor> _processors(Object? node, Map<String, List<String>> levels) {
+  if (node == null) {
+    return const <String, Processor>{};
+  }
+  final Map<String, Processor> processors = <String, Processor>{};
+  int shares = 0;
+  for (final MapEntry<String, Object?> entry in _object(node, 'places.processors').entries) {
+    final String at = 'places.processors.${entry.key}';
+    final Map<String, Object?> map = _object(entry.value, at, const <String>{'match', 'maker', 'level', 'share'});
+    final String maker = _text(map, 'maker', at);
+    if (maker != 'intel' && maker != 'amd') {
+      throw FormatException('$at.maker: intel or amd');
+    }
+    final String? level = map.containsKey('level') ? _text(map, 'level', at) : null;
+    if (level != null && !levels.containsKey(level)) {
+      throw FormatException('$at.level: "$level" is not a level of places.levels');
+    }
+    final int share = _count(map, 'share', at, 1);
+    shares += share;
+    processors[entry.key] =
+        Processor(name: entry.key, match: _text(map, 'match', at), maker: maker, level: level, share: share);
+  }
+  if (shares > 100) {
+    throw const FormatException('places.processors: the shares add up to more than 100');
+  }
+  return processors;
+}
+
+Pace _pace(Object? node, Map<String, Processor> processors) {
+  if (node == null) {
+    return const Pace();
+  }
+  final Map<String, Object?> map = _object(node, 'places.pace');
+  final Object? slowFrom = map['slow_from'];
+  if (slowFrom is! num || slowFrom <= 1) {
+    throw const FormatException('places.pace.slow_from: a number above 1');
+  }
+  _text(map, 'unit', 'places.pace');
+  final Map<String, Map<String, Map<String, double>>> places = <String, Map<String, Map<String, double>>>{};
+  for (final MapEntry<String, Object?> place in map.entries) {
+    if (place.key == 'slow_from' || place.key == 'unit') {
+      continue;
+    }
+    final String at = 'places.pace.${place.key}';
+    final Map<String, Map<String, double>> measured = <String, Map<String, double>>{};
+    for (final MapEntry<String, Object?> one in _object(place.value, at).entries) {
+      if (one.key == 'measured') {
+        continue;
+      }
+      if (!processors.containsKey(one.key)) {
+        throw FormatException('$at.${one.key}: is not a processor of places.processors');
+      }
+      final Map<String, Object?> line = _object(one.value, '$at.${one.key}', const <String>{'jobs', 'parts'});
+      final Map<String, Object?> parts = _object(line['parts'], '$at.${one.key}.parts');
+      measured[one.key] = <String, double>{
+        for (final MapEntry<String, Object?> p in parts.entries)
+          p.key: p.value is num
+              ? (p.value! as num).toDouble()
+              : throw FormatException('$at.${one.key}.parts.${p.key}: must be a number'),
+      };
+    }
+    places[place.key] = measured;
+  }
+  return Pace(slowFrom: slowFrom.toDouble(), places: places);
 }
 
 /// What is wrong in [places]: a machine of another system than a label it

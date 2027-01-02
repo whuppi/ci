@@ -2,10 +2,47 @@
   "claimed_os": "macos",
   "tools": ["xcode"],
   "login": { "safari": "", "ios-simulator": "", "screen": "login" },
+  "levels": {
+    "x86-64-v3": ["avx", "avx2", "bmi1", "bmi2", "f16c", "fma", "abm", "movbe", "xsave"],
+    "x86-64-v4": ["avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"]
+  },
+  "processors": {
+    "EPYC 9V45":    { "match": "9V45",    "maker": "amd",   "level": "x86-64-v4", "share": 17 },
+    "EPYC 9V74":    { "match": "9V74",    "maker": "amd",   "level": "x86-64-v4", "share": 22 },
+    "EPYC 7763":    { "match": "7763",    "maker": "amd",   "level": "x86-64-v3", "share": 24 },
+    "Xeon 6975P-C": { "match": "6975P-C", "maker": "intel", "level": "x86-64-v4", "share": 18 },
+    "Xeon 8573C":   { "match": "8573C",   "maker": "intel", "level": "x86-64-v4", "share": 12 },
+    "Xeon 8370C":   { "match": "8370C",   "maker": "intel", "level": "x86-64-v4", "share": 2 },
+    "Xeon 6973P-C": { "match": "6973P-C", "maker": "intel", "share": 4 }
+  },
+  "pace": {
+    "unit": "the time of the same work as a multiple of the fastest processor measured in that place",
+    "slow_from": 1.5,
+    "arm64-mac": {
+      "measured": "run 53273163909, 24 jobs, macOS 26: 48 C++ units and a dart2js compile; 350 Safari tests",
+      "EPYC 9V45":    { "jobs": 3, "parts": { "compile": 1.00, "safari": 1.00 } },
+      "Xeon 6975P-C": { "jobs": 4, "parts": { "compile": 1.07, "safari": 1.01 } },
+      "EPYC 9V74":    { "jobs": 5, "parts": { "compile": 1.26, "safari": 1.24 } },
+      "EPYC 7763":    { "jobs": 7, "parts": { "compile": 1.80, "safari": 1.71 } },
+      "Xeon 8573C":   { "jobs": 3, "parts": { "compile": 1.77, "safari": 8.23 } },
+      "Xeon 8370C":   { "jobs": 2, "parts": { "compile": 2.06, "safari": 11.50 } }
+    },
+    "x86sim": {
+      "measured": "run 53207128631, cellar's whole suite",
+      "EPYC 9V45":  { "parts": { "suite": 1.00 } },
+      "Xeon 8573C": { "parts": { "suite": 1.35 } }
+    }
+  },
+  "pace_by_key": { "x86sim": "x86sim" },
+  "draws": { "must": 6, "wish": 2 },
   "labels": {
-    "ubuntu-24.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64" },
+    "ubuntu-24.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64",
+      "drawn": true
+    },
     "ubuntu-24.04-arm": { "title": "ubuntu-arm64", "os": "linux", "cpu": "arm64" },
-    "ubuntu-26.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64" },
+    "ubuntu-26.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64",
+      "drawn": true
+    },
     "windows-2025-vs2026": { "title": "windows-x64", "os": "windows", "cpu": "x64" },
     "windows-11-arm": { "title": "windows-arm64", "os": "windows", "cpu": "arm64" },
     "macos-15": { "title": "macos-arm64", "os": "macos", "version": "15", "xcode": "16", "cpu": "arm64" },
@@ -26,6 +63,8 @@
       "login_minutes": 8,
       "slowdown": 4,
       "secret": false,
+      "pace": "arm64-mac",
+      "musts": { "has": ["avx2"] },
       "lacks": {},
       "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     },
@@ -41,6 +80,8 @@
       "login_minutes": 8,
       "slowdown": 4,
       "secret": false,
+      "pace": "arm64-mac",
+      "musts": { "has": ["avx2"] },
       "lacks": {},
       "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     },
@@ -56,6 +97,8 @@
       "login_minutes": 8,
       "slowdown": 4,
       "secret": false,
+      "pace": "arm64-mac",
+      "musts": { "has": ["avx2"] },
       "lacks": {
         "ios-simulator": "the simulator of iOS 27 opens no page in an hour on some of GitHub's processors"
       },

@@ -140,4 +140,20 @@ case "$left" in
   *"2 rows need the image key"*"strangers' workflow"*"never on a hosted Mac"*) echo "ok: a fork's own run says which rows it leaves out and where they run" ;;
   *) echo "FAIL: the notice of a fork's own run: $left" >&2; exit 1 ;;
 esac
+# A drawn row is a chain in the checks and one undrawn job in the strangers' workflow.
+cat > "$dir/drawn.json" <<'EOF'
+{"jobs": [
+  {"id": "d-1", "class": "base", "unread": "drop", "runners": {"ubuntu-24.04": 1}, "grant": [], "waits_for": [], "same_repository": false, "needs_key": true, "draw": {"chain": "d-1", "k": 1, "of": 2}},
+  {"id": "d-2", "class": "base", "unread": "drop", "runners": {}, "grant": [], "waits_for": ["d-1"], "same_repository": false, "needs_key": true, "draw": {"chain": "d-1", "k": 2, "of": 2}},
+  {"id": "rows-base-needs-key", "class": "base", "unread": "drop", "runners": {"ubuntu-24.04": 1}, "grant": [], "waits_for": [], "same_repository": false, "needs_key": true, "strangers_only": true}
+]}
+EOF
+took() { env TABLE="$dir/drawn.json" CLASSES='["base"]' REPOSITORY=o/r ACTOR=a "$@" bash "$here/jobs.sh" 2>/dev/null; }
+out="$(took EVENT=pull_request HEAD_REPO=o/r HOLDS_KEY=true)"
+[ "$out" = '["d-1","d-2"]' ] || { echo "FAIL: an own run takes the draws and no job of the strangers' alone: $out" >&2; exit 1; }
+echo "ok: an own run takes the draws and no job of the strangers' alone"
+out="$(took EVENT=pull_request_target HEAD_REPO=f/r STRANGERS=true HOLDS_KEY=true)"
+[ "$out" = '["rows-base-needs-key"]' ] || { echo "FAIL: the strangers' workflow takes its undrawn job and no draw: $out" >&2; exit 1; }
+echo "ok: the strangers' workflow takes its undrawn job and no draw"
+
 echo "jobs_test: all cases pass"

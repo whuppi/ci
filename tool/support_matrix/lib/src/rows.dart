@@ -4,13 +4,17 @@ library;
 import 'calls.dart';
 import 'lock.dart';
 import 'space.dart';
+import 'hardware.dart';
 import 'places.dart';
 import 'types.dart';
 
 /// The rows derived from a model, and what is wrong with the specs.
 class Derived {
   /// Creates a result.
-  const Derived(this.rows, this.problems);
+  const Derived(this.rows, this.problems, [this.notes = const <String>[]]);
+
+  /// What is worth saying about the rows and nothing is wrong with, one line each.
+  final List<String> notes;
 
   /// The rows without a problem, in file order.
   final List<RunRow> rows;
@@ -100,6 +104,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
 Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
   final List<RunRow> rows = <RunRow>[];
   final List<Problem> problems = <Problem>[];
+  final List<String> notes = <String>[];
   final Set<String> placed = <String>{};
   final Set<String> names = <String>{};
   final Map<String, Set<RowClass>> stageClasses = <String, Set<RowClass>>{};
@@ -139,7 +144,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
       final World world = cell.world;
       String? mismatch;
       for (final Factor factor in world.factors) {
-        if (factor.from == FactorSource.runner &&
+        if (factor.from == FactorSource.runner && !factor.found &&
             runner.at[factor.name] != cell.value(factor.name)) {
           mismatch = '$who: the runner has ${factor.name}='
               '${runner.at[factor.name]}, the cell has ${cell.value(factor.name)}';
@@ -190,6 +195,13 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           fill(factor, cell, factor.valueNamed(cell.value(factor.name)).title) ??
               '',
       ];
+      // The values the draw finds: no label says them, so the row's name does.
+      final List<FactorValue> found = <FactorValue>[
+        for (final Factor factor in world.factors)
+          if (factor.found && factor.valueNamed(cell.value(factor.name)).hardware != null)
+            factor.valueNamed(cell.value(factor.name)),
+      ];
+      labels.addAll(<String>[for (final FactorValue v in found) v.title]);
       final Map<String, String> keys =
           Map<String, String>.of(check.keys);
       final List<Problem> conflicts = <Problem>[];
@@ -232,6 +244,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
         world.name,
         check.name,
         for (final Factor factor in chosen) cell.value(factor.name),
+        for (final FactorValue v in found) v.name,
       ].join('\u0000');
       // A factor may name several base choices (`bases`): a row on one of
       // them is not away from base in that factor, so a floor of the second
@@ -258,7 +271,13 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
                   ? RowClass.portability
                   : onTable
                       ? (atTableEnd ? RowClass.base : RowClass.pairwise)
-                      : (counted <= 1 ? RowClass.base : RowClass.pairwise);
+                      : counted + found.length > 1
+                          ? RowClass.pairwise
+                          // A row on a found value runs on every pull request, beside
+                          // the row on whatever comes.
+                          : found.isEmpty
+                              ? RowClass.base
+                              : RowClass.portability;
       // A table's class column may type a line's class, and only to make the
       // row commoner than its computed class: a line that states a commoner
       // class says why in its `why` column. Naming the computed class is no
@@ -404,6 +423,56 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
         ].join(' ');
         stageClasses.putIfAbsent(group, () => <RowClass>{}).add(rowClass);
       }
+      final (Hardware asked, String? clash) = joinHardware(<(String, Hardware)>[
+        if (check.hardware != null) ('the check', check.hardware!),
+        for (final Factor factor in world.factors)
+          if (factor.from != FactorSource.check)
+            if (factor.valueNamed(cell.value(factor.name)).hardware case final Hardware h)
+              ('the value ${cell.value(factor.name)}', h),
+        if (spec.hardware != null) ('the row', spec.hardware!),
+      ]);
+      if (clash != null) {
+        problems.add(Problem('hardware-conflict', '$name: $clash'));
+      }
+      int draws = 0;
+      if (!asked.isEmpty) {
+        final String? drawnHost = virtualMac != null
+            ? virtualMac.host
+            : (model.places.labels[spec.runner]?.drawn ?? false)
+                ? spec.runner
+                : null;
+        final String? place = virtualMac != null
+            ? machine!.pace
+            : <String?>[
+                for (final MapEntry<String, String> e in model.places.paceByKey.entries)
+                  if (keys[e.key] != null && keys[e.key] != 'false') e.value,
+              ].firstOrNull;
+        // A draw can change the answer: the row's runners are many kinds, a
+        // wish can be judged there, and the row is one job of its own.
+        final bool judgeable = !asked.noMust ||
+            (asked.prefer != null && (asked.prefer!.speed == null || place != null));
+        draws = drawnHost == null || !judgeable || plan.cells != null || stage != null
+            ? 0
+            : asked.noMust
+                ? model.places.wishDraws
+                : model.places.mustDraws;
+        if (!asked.noMust && (check.alsoIn.isNotEmpty || check.onlyIn.isNotEmpty)) {
+          notes.add('$name: a workflow of the package\'s own judges hardware once and is never drawn');
+        }
+        final (List<Problem> wrong, List<String> said) = judgeHardware(
+          name,
+          asked,
+          label: spec.runner,
+          drawnHost: drawnHost,
+          place: place,
+          minutes: virtualMac?.timeoutMinutes ?? timeoutMinutes,
+          walk: plan.cells != null,
+          draws: draws,
+          places: model.places,
+        );
+        problems.addAll(wrong);
+        notes.addAll(said);
+      }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
           keys, timeoutMinutes, cellIds, plan.cells != null,
           hung: check.hung,
@@ -417,7 +486,9 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           noVirtualMacWhy: claims ? why : null,
           needsKey: needsKey,
           alsoIn: check.alsoIn,
-          onlyIn: check.onlyIn));
+          onlyIn: check.onlyIn,
+          hardware: asked,
+          draws: draws));
     }
   }
   for (final MapEntry<String, Set<RowClass>> group in stageClasses.entries) {
@@ -451,7 +522,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           'rows[$i].virtual_mac_minutes: the row runs in no machine'));
     }
   }
-  return Derived(rows, problems);
+  return Derived(rows, problems, notes);
 }
 
 /// Whether the first rule of [world] that holds on [cell] is argued with a

@@ -838,6 +838,15 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   final List<Problem> stepProblems = <Problem>[
     ...roadmapProblems(model, roadmapText),
   ];
+  // A drawn row's job reads what its draw said from the step that ran the row.
+  final String? stepsPath = model.rowSteps;
+  if (stepsPath != null &&
+      derived.rows.any((RunRow r) => r.draws > 0) &&
+      File(stepsPath).existsSync() &&
+      !rowStepRunsTheRow(File(stepsPath).readAsStringSync())) {
+    stepProblems.add(Problem('row-steps',
+        '$stepsPath: a row is drawn, and no step of id row runs actions/row; write `id: row` on the step `uses: whuppi/ci/actions/row@vX.Y.Z`, whose outputs say whether a draw gave its runner back'));
+  }
   final String? ref = _strangersRef(model);
   final Generated generated = generateBlocks(
     model,
@@ -977,6 +986,11 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
       continue;
     }
     carried.addAll(blocksIn(text).keys);
+    // GitHub runs no workflow over 500 KB.
+    if (text.length > 400 * 1024) {
+      problems.add(Problem('workflow-size',
+          '$path: ${(text.length / 1024).round()} KB with ${generated.rowJobs.where((RowJob j) => j.draw?.k == 1).length} drawn rows; GitHub runs no workflow over 500 KB'));
+    }
     final String after = rewrite(
       text,
       _blocksFor(path, text, generated),
@@ -1061,7 +1075,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   _printProblems(problems);
-  for (final String notice in analysis.generated.notices) {
+  for (final String notice in <String>[...analysis.generated.notices, ...analysis.derived.notes]) {
     stdout.writeln('support: note: $notice');
   }
   if (problems.isEmpty) {
@@ -1416,6 +1430,8 @@ int _write(Model model, Map<String, String> runnerLabels) {
   final List<Problem> problems = <Problem>[
     ...analysis.derived.problems,
     ...analysis.generated.problems,
+    // The steps go into every rows job, so one that cannot work writes nothing.
+    ...analysis.problems.where((Problem p) => p.kind == 'row-steps'),
     ..._rowsOfProblems(model),
     ..._strangersProblems(model, analysis.generated),
   ];
@@ -1484,7 +1500,7 @@ int _write(Model model, Map<String, String> runnerLabels) {
     File(unreadPath).deleteSync();
     stdout.writeln(unreadPath);
   }
-  for (final String notice in analysis.generated.notices) {
+  for (final String notice in <String>[...analysis.generated.notices, ...analysis.derived.notes]) {
     stdout.writeln('support: note: $notice');
   }
   return 0;

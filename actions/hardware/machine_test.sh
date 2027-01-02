@@ -82,8 +82,8 @@ kind "a maker with no word of ours is said as the kernel says it" other "; maker
 kind "no vendor, the level alone" unnamed "; x86-64-v2"
 
 # A copy that takes avx512f for level 4 gives the short machine a level it does not have.
-sed 's/has avx512f avx512bw avx512cd avx512dq avx512vl/has avx512f/' "$here/machine.sh" > "$dir/broken.sh"
-if env PATH="$dir/bin:$PATH" SYSTEM=Linux MACHINE_PROC="$dir/short" bash "$dir/broken.sh" | grep -F 'x86-64-v3' > /dev/null; then
+sed 's/has "${v4\[@\]}"/has avx512f/' "$here/machine.sh" > "$dir/broken.sh"
+if env PATH="$dir/bin:$PATH" SYSTEM=Linux MACHINE_PROC="$dir/short" PLACES_FILE="$here/../../tool/support_matrix/data/places.json" bash "$dir/broken.sh" | grep -F 'x86-64-v3' > /dev/null; then
   fail "the case of one flag short does not see a script that asks for less"
 fi
 echo "ok: a script that asks for one flag of level 4 is caught"

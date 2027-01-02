@@ -168,4 +168,41 @@ void main() {
       expect(machine.lackedBy(const <String, String>{}), isNull);
     });
   });
+
+  group('the processors and their pace', () {
+    /// The real table of places, changed by [change].
+    String changed(void Function(Map<String, Object?> top) change) {
+      final Map<String, Object?> top =
+          jsonDecode(File('data/places.json').readAsStringSync()) as Map<String, Object?>;
+      change(top);
+      return jsonEncode(top);
+    }
+
+    test('every place a machine or a row key names is measured, and every measured processor is counted', () {
+      final Places places = readPlaces('data/places.json');
+      expect(places.paceByKey, <String, String>{'x86sim': 'x86sim'});
+      expect(places.machines['mac-26']!.pace, 'arm64-mac');
+      expect(places.machines['mac-26']!.musts, <String, List<String>>{'has': <String>['avx2']});
+      expect(places.machines['mac-15-intel']!.musts, isEmpty);
+      expect(places.pace.slowFrom, 1.5);
+      expect(places.pace.places.keys, <String>['arm64-mac', 'x86sim']);
+      expect(places.processors.values.fold<int>(0, (int t, Processor p) => t + p.share), 99);
+    });
+
+    test('a table that says something it did not measure is refused', () {
+      for (final (void Function(Map<String, Object?>), String) bad in <(void Function(Map<String, Object?>), String)>[
+        ((Map<String, Object?> t) => ((t['pace']! as Map<String, Object?>)['x86sim']! as Map<String, Object?>)['EPYC 1'] =
+            <String, Object?>{'parts': <String, int>{'a': 1}}, 'is not a processor'),
+        ((Map<String, Object?> t) => t['pace_by_key'] = <String, String>{'x86sim': 'nowhere'}, 'is not a place of places.pace'),
+        ((Map<String, Object?> t) => ((t['processors']! as Map<String, Object?>)['EPYC 7763']! as Map<String, Object?>)['share'] = 90, 'more than 100'),
+        ((Map<String, Object?> t) => ((t['machines']! as Map<String, Object?>)['mac-26']! as Map<String, Object?>)['musts'] =
+            <String, Object?>{'has': <String>['avx1024']}, 'of the flags and levels'),
+        ((Map<String, Object?> t) => (t['pace']! as Map<String, Object?>)['slow_from'] = 1, 'a number above 1'),
+      ]) {
+        expect(() => parsePlaces(changed(bad.$1)),
+            throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message', contains(bad.$2))),
+            reason: bad.$2);
+      }
+    });
+  });
 }

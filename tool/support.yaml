@@ -221,7 +221,7 @@ rows:
   - { cell: capabilities/check-chrome/windows/host,         runner: windows-2025-vs2026 }
   - { cell: capabilities/check-chrome/linux/ubuntu-20.04,    runner: ubuntu-24.04 }
   - { cell: capabilities/check-safari/macos/host,           runner: macos-26 }
-  - { cell: capabilities/check-linux-packages/linux/host,   runner: ubuntu-24.04 }
+  - { cell: capabilities/check-linux-packages/linux/host,   runner: ubuntu-24.04, hardware: { maker: intel } }
   - { cell: capabilities/check-silent-mirror/linux/host,    runner: ubuntu-24.04 }
   - { cell: capabilities/check-support-browser/linux/host, runner: ubuntu-24.04 }
   - { cell: capabilities/check-registry-cache/linux/host, runner: ubuntu-24.04 }
@@ -233,7 +233,7 @@ rows:
   - { cell: capabilities/check-phone-walls/linux/host,      runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/host,        runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/ubuntu-20.04, runner: ubuntu-24.04 }
-  - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-26 }
+  - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-26, hardware: { prefer: { speed: fast } } }
   - { cell: capabilities/check-sdk-floor/windows/host,      runner: windows-2025-vs2026 }
   - { cell: capabilities/check-unpack-zip/windows/host,     runner: windows-2025-vs2026 }
   - { cell: volumes/check-fat-volume/linux/host/fat,        runner: ubuntu-24.04 }

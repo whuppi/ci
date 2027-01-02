@@ -1,0 +1,148 @@
+{
+ "jobs": [
+  {
+   "id": "rows-base-draw-capability-linux-packages-ubuntu-x64-1",
+   "class": "base",
+   "unread": "drop",
+   "runners": {
+    "ubuntu-24.04": 1
+   },
+   "grant": [],
+   "stage": null,
+   "waits_for": [],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-base-draw-capability-linux-packages-ubuntu-x64-1",
+    "k": 1,
+    "of": 6
+   },
+   "one_at_a_time": false
+  },
+  {
+   "id": "rows-base-draw-capability-linux-packages-ubuntu-x64-2",
+   "class": "base",
+   "unread": "drop",
+   "runners": {},
+   "grant": [],
+   "stage": null,
+   "waits_for": [
+    "rows-base-draw-capability-linux-packages-ubuntu-x64-1"
+   ],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-base-draw-capability-linux-packages-ubuntu-x64-1",
+    "k": 2,
+    "of": 6
+   },
+   "one_at_a_time": false
+  },
+  {
+   "id": "rows-base-draw-capability-linux-packages-ubuntu-x64-3",
+   "class": "base",
+   "unread": "drop",
+   "runners": {},
+   "grant": [],
+   "stage": null,
+   "waits_for": [
+    "rows-base-draw-capability-linux-packages-ubuntu-x64-2"
+   ],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-base-draw-capability-linux-packages-ubuntu-x64-1",
+    "k": 3,
+    "of": 6
+   },
+   "one_at_a_time": false
+  },
+  {
+   "id": "rows-base-draw-capability-linux-packages-ubuntu-x64-4",
+   "class": "base",
+   "unread": "drop",
+   "runners": {},
+   "grant": [],
+   "stage": null,
+   "waits_for": [
+    "rows-base-draw-capability-linux-packages-ubuntu-x64-3"
+   ],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-base-draw-capability-linux-packages-ubuntu-x64-1",
+    "k": 4,
+    "of": 6
+   },
+   "one_at_a_time": false
+  },
+  {
+   "id": "rows-base-draw-capability-linux-packages-ubuntu-x64-5",
+   "class": "base",
+   "unread": "drop",
+   "runners": {},
+   "grant": [],
+   "stage": null,
+   "waits_for": [
+    "rows-base-draw-capability-linux-packages-ubuntu-x64-4"
+   ],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-base-draw-capability-linux-packages-ubuntu-x64-1",
+    "k": 5,
+    "of": 6
+   },
+   "one_at_a_time": false
+  },
+  {
+   "id": "rows-base-draw-capability-linux-packages-ubuntu-x64-6",
+   "class": "base",
+   "unread": "drop",
+   "runners": {},
+   "grant": [],
+   "stage": null,
+   "waits_for": [
+    "rows-base-draw-capability-linux-packages-ubuntu-x64-5"
+   ],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-base-draw-capability-linux-packages-ubuntu-x64-1",
+    "k": 6,
+    "of": 6
+   },
+   "one_at_a_time": false
+  },
+  {
+   "id": "rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1",
+   "class": "portability",
+   "unread": "drop",
+   "runners": {
+    "macos-26": 1
+   },
+   "grant": [],
+   "stage": null,
+   "waits_for": [],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1",
+    "k": 1,
+    "of": 2
+   },
+   "one_at_a_time": false
+  },
+  {
+   "id": "rows-portability-draw-capability-sdk-floor-macos-arm64-portability-2",
+   "class": "portability",
+   "unread": "drop",
+   "runners": {},
+   "grant": [],
+   "stage": null,
+   "waits_for": [
+    "rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1"
+   ],
+   "same_repository": false,
+   "draw": {
+    "chain": "rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1",
+    "k": 2,
+    "of": 2
+   },
+   "one_at_a_time": false
+  }
+ ]
+}

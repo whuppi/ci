@@ -242,4 +242,17 @@ refused() { ! GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/retry_run.sh"
 check "a bad repo is refused" refused "o/r;x" 42
 check "a bad run id is refused" refused o/r 4x2
 
+# a draw that found no runner it asks for may draw again on a later attempt
+echo '[{"annotation_level":"failure","message":"hardware: the row asks maker=amd; 6 draws found a, b, c, d, e, f. Run this job again for another draw"}]' > "$dir/f/ann5010"
+echo '[{"annotation_level":"failure","message":"Process completed with exit code 1."}]' > "$dir/f/ann5011"
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[
+ {"database_id":5010,"name":"pkg: Unit [draw 6 of 6]","conclusion":"failure","runner_name":"GitHub Actions 1","steps":[{"name":"row","conclusion":"failure"}]},
+ {"database_id":5011,"name":"pkg: Web (ubuntu-x64)","conclusion":"failure","runner_name":"GitHub Actions 2","steps":[{"name":"make","conclusion":"failure"}]}]}
+EOF
+set_run failure 2
+run_case
+check "a later attempt re-runs the draw that found nothing fit" has "$log" "run rerun 42 --repo o/r --job 5010"
+check "and no other failed job" lacks "$log" "--job 5011"
+
 echo "retry_run_test: all cases pass"

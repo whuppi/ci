@@ -511,7 +511,8 @@ void _runRows(StringBuffer out, World world, List<RunRow> rows) {
           ? '${row.name} (also in ${row.alsoIn.join(', ')})'
           : row.onlyIn.isNotEmpty
               ? '${row.name} (in ${row.onlyIn.join(', ')} alone)'
-              : row.name),
+              : row.name) +
+          (row.hardware.noMust ? '' : _cell(', on hardware: ${row.hardware.phrase()}')),
       '${_cell(command, code: true)}${keys.isEmpty ? '' : _cell(' with $keys')}',
     ]);
   }

@@ -188,7 +188,7 @@ What a run in a machine does not show:
 | capability: Chrome (windows-x64) [portability] | `make check-chrome` |
 | capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-chrome WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: Safari (macos-arm64) | `make check-safari` |
-| capability: Linux packages (ubuntu-x64) | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev, fvm: false |
+| capability: Linux packages (ubuntu-x64), on hardware: maker intel | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev, fvm: false |
 | capability: Silent mirror (ubuntu-x64) | `make check-silent-mirror` |
 | capability: Support probe in a browser (ubuntu-x64) | `make check-support-browser` |
 | capability: Registry cache (ubuntu-x64) | `make check-registry-cache` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache: read, fvm: false |

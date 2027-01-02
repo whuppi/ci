@@ -6,16 +6,19 @@
 # row that took longer than usual is judged with this line of its log. A part that
 # cannot be read is a question mark, and a maker or level the system does not report is
 # left out: this step never fails a row. The maker is the kernel's vendor word and the
-# level is what its flags add up to (the x86-64 psABI's levels), never read off the
-# processor's name: a hypervisor can hide an instruction set that the name has.
+# level is what its flags add up to (the x86-64 psABI's levels, whose third and fourth
+# are in the table of places), never read off the processor's name: a hypervisor can hide
+# an instruction set that the name has.
 #
 # Override for the offline test (machine_test.sh):
 #   MACHINE_PROC   the folder of the kernel's files on Linux and in Windows' Git Bash
 #                  (default /proc)
+#   PLACES_FILE    the table of places (default tool/support_matrix/data/places.json)
 #
 # Usage: machine.sh
 set -uo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
 proc="${MACHINE_PROC:-/proc}"
 vendor=""
 flags=""
@@ -43,13 +46,18 @@ has() {
   done
 }
 level=""
+places="${PLACES_FILE:-$here/../../tool/support_matrix/data/places.json}"
+# words <level>: the flags the table says a level adds.
+words() { jq -r --arg l "$1" '.levels[$l] // [] | join(" ")' "$places" 2>/dev/null; }
 if has lm cmov cx8 fpu fxsr mmx syscall sse2; then
   level="x86-64"
   if has cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3; then
     level="x86-64-v2"
-    if has avx avx2 bmi1 bmi2 f16c fma abm movbe xsave; then
+    read -r -a v3 <<< "$(words x86-64-v3)"
+    read -r -a v4 <<< "$(words x86-64-v4)"
+    if [ "${#v3[@]}" -gt 0 ] && has "${v3[@]}"; then
       level="x86-64-v3"
-      if has avx512f avx512bw avx512cd avx512dq avx512vl; then level="x86-64-v4"; fi
+      if [ "${#v4[@]}" -gt 0 ] && has "${v4[@]}"; then level="x86-64-v4"; fi
     fi
   fi
 fi

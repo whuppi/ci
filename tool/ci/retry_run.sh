@@ -24,8 +24,9 @@
 #     dependencies — once, as before. The re-run of a failed run includes jobs
 #     cancelled before acquisition (seen on this repository's own run
 #     48999569542, whose two cancelled jobs ran and passed on attempt 2).
-#   - attempts 2..RETRY_MAX_ATTEMPTS: only jobs that ended cancelled with no
-#     runner and no steps, and whose annotations say neither that a person
+#   - attempts 2..RETRY_MAX_ATTEMPTS: a draw that found no runner the row asks for
+#     (its annotation says so) is re-run too, since only another draw can end it; and
+#     jobs that ended cancelled with no runner and no steps, and whose annotations say neither that a person
 #     cancelled them nor that a higher-priority waiting request did, are
 #     re-run one by one by their job id. A real failure of a later attempt is
 #     never re-run again, so a genuine break stays red.
@@ -155,6 +156,10 @@ while IFS=$'\t' read -r id concl norunner steps; do
   printf '%s' "$id" | grep -E '^[0-9]+$' >/dev/null || continue
   if [ "$concl" = "failure" ]; then
     failed=1
+    if [ "$attempt" -gt 1 ]; then
+      ann=$($GH api "repos/$repo/check-runs/$id/annotations" --jq '[.[].message // ""] | join(" | ")' 2>/dev/null) || ann=""
+      case "$ann" in *" draws found "*) dropped="$dropped $id" ;; esac
+    fi
     continue
   fi
   # a job that ran and was cancelled at its limit is a failure, never a dropped job

@@ -46,10 +46,12 @@
 #                     the script), a loop device and sudo mount, all in the
 #                     guest; exFAT uses the kernel driver when present and the
 #                     Ubuntu 20.04 FUSE driver otherwise.
+#   hardware, hardware_prefer   actions/hardware judges them on the host, whose
+#                     processor the machine runs on
 set -euo pipefail
 
 works=""
-for key in make args timeout_minutes hung unread linux-vm linux-packages free-disk-space cache ios-simulator-model fvm fvm-floor rust rust-vendor-paths rust-target-dir-file rust-targets rust-cache-key chrome firefox headless-display fat-volume; do
+for key in make args timeout_minutes hung unread linux-vm linux-packages free-disk-space cache ios-simulator-model fvm fvm-floor rust rust-vendor-paths rust-target-dir-file rust-targets rust-cache-key chrome firefox headless-display fat-volume hardware hardware_prefer; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

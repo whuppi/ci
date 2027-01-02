@@ -1,0 +1,334 @@
+# A probe, on a throwaway branch alone: two rows of ci drawn as the support tool writes
+# them. One asks an Intel (up to six draws), one wishes a fast processor in the arm64
+# virtual Mac (two draws). Green means each chain ran its row exactly once and the gate
+# read it. Delete the branch after.
+name: Probe chain
+
+on:
+  push:
+    branches: ['probe/chain']
+
+permissions: {}
+
+jobs:
+  plan:
+    name: "plan: The probe"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      jobs: "[\"rows-base-draw-capability-linux-packages-ubuntu-x64-1\", \"rows-base-draw-capability-linux-packages-ubuntu-x64-2\", \"rows-base-draw-capability-linux-packages-ubuntu-x64-3\", \"rows-base-draw-capability-linux-packages-ubuntu-x64-4\", \"rows-base-draw-capability-linux-packages-ubuntu-x64-5\", \"rows-base-draw-capability-linux-packages-ubuntu-x64-6\", \"rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1\", \"rows-portability-draw-capability-sdk-floor-macos-arm64-portability-2\"]"
+      runners: "{\"ubuntu-24.04\": \"ubuntu-24.04\", \"macos-26>mac-26\": \"ubuntu-26.04\"}"
+    steps:
+      - run: echo planned
+# support:begin rows
+  rows-base-draw-capability-linux-packages-ubuntu-x64-1:
+    name: "capability: Linux packages (ubuntu-x64) [draw 1 of 6]"
+    needs: [plan]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-draw-capability-linux-packages-ubuntu-x64-1') }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: 14
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: Linux packages (ubuntu-x64)", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "check-linux-packages", "linux-packages": "ninja-build libgtk-3-dev", "fvm": false, "hardware": "maker=intel", "timeout_minutes": 10, "job_timeout_minutes": 14, "class": "base", "draw": 1, "draws": 6}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+  rows-base-draw-capability-linux-packages-ubuntu-x64-2:
+    name: "capability: Linux packages (ubuntu-x64) [draw 2 of 6]"
+    needs: [plan, rows-base-draw-capability-linux-packages-ubuntu-x64-1]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-draw-capability-linux-packages-ubuntu-x64-2') && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-1.result == 'success' && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-1.outputs.gave_back == 'true' }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: 14
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: Linux packages (ubuntu-x64)", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "check-linux-packages", "linux-packages": "ninja-build libgtk-3-dev", "fvm": false, "hardware": "maker=intel", "timeout_minutes": 10, "job_timeout_minutes": 14, "class": "base", "draw": 2, "draws": 6, "found": "${{ needs.rows-base-draw-capability-linux-packages-ubuntu-x64-1.outputs.found }}"}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+  rows-base-draw-capability-linux-packages-ubuntu-x64-3:
+    name: "capability: Linux packages (ubuntu-x64) [draw 3 of 6]"
+    needs: [plan, rows-base-draw-capability-linux-packages-ubuntu-x64-2]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-draw-capability-linux-packages-ubuntu-x64-3') && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-2.result == 'success' && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-2.outputs.gave_back == 'true' }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: 14
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: Linux packages (ubuntu-x64)", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "check-linux-packages", "linux-packages": "ninja-build libgtk-3-dev", "fvm": false, "hardware": "maker=intel", "timeout_minutes": 10, "job_timeout_minutes": 14, "class": "base", "draw": 3, "draws": 6, "found": "${{ needs.rows-base-draw-capability-linux-packages-ubuntu-x64-2.outputs.found }}"}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+  rows-base-draw-capability-linux-packages-ubuntu-x64-4:
+    name: "capability: Linux packages (ubuntu-x64) [draw 4 of 6]"
+    needs: [plan, rows-base-draw-capability-linux-packages-ubuntu-x64-3]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-draw-capability-linux-packages-ubuntu-x64-4') && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-3.result == 'success' && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-3.outputs.gave_back == 'true' }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: 14
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: Linux packages (ubuntu-x64)", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "check-linux-packages", "linux-packages": "ninja-build libgtk-3-dev", "fvm": false, "hardware": "maker=intel", "timeout_minutes": 10, "job_timeout_minutes": 14, "class": "base", "draw": 4, "draws": 6, "found": "${{ needs.rows-base-draw-capability-linux-packages-ubuntu-x64-3.outputs.found }}"}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+  rows-base-draw-capability-linux-packages-ubuntu-x64-5:
+    name: "capability: Linux packages (ubuntu-x64) [draw 5 of 6]"
+    needs: [plan, rows-base-draw-capability-linux-packages-ubuntu-x64-4]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-draw-capability-linux-packages-ubuntu-x64-5') && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-4.result == 'success' && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-4.outputs.gave_back == 'true' }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: 14
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: Linux packages (ubuntu-x64)", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "check-linux-packages", "linux-packages": "ninja-build libgtk-3-dev", "fvm": false, "hardware": "maker=intel", "timeout_minutes": 10, "job_timeout_minutes": 14, "class": "base", "draw": 5, "draws": 6, "found": "${{ needs.rows-base-draw-capability-linux-packages-ubuntu-x64-4.outputs.found }}"}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+  rows-base-draw-capability-linux-packages-ubuntu-x64-6:
+    name: "capability: Linux packages (ubuntu-x64) [draw 6 of 6]"
+    needs: [plan, rows-base-draw-capability-linux-packages-ubuntu-x64-5]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-draw-capability-linux-packages-ubuntu-x64-6') && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-5.result == 'success' && needs.rows-base-draw-capability-linux-packages-ubuntu-x64-5.outputs.gave_back == 'true' }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: 14
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: Linux packages (ubuntu-x64)", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "check-linux-packages", "linux-packages": "ninja-build libgtk-3-dev", "fvm": false, "hardware": "maker=intel", "timeout_minutes": 10, "job_timeout_minutes": 14, "class": "base", "draw": 6, "draws": 6, "found": "${{ needs.rows-base-draw-capability-linux-packages-ubuntu-x64-5.outputs.found }}"}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+  rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1:
+    name: "capability: SDK floor (macos-arm64) [portability] [draw 1 of 2]"
+    needs: [plan]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1') }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] }}
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 104 || 24 }}
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: SDK floor (macos-arm64) [portability]", "runner": "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] }}", "virtual_mac": "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 'mac-26' || '' }}", "label": "macos-26", "make": "check-sdk-floor", "fvm-floor": true, "hardware_prefer": "speed=fast", "timeout_minutes": ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 100 || 20 }}, "job_timeout_minutes": ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 104 || 24 }}, "class": "portability", "draw": 1, "draws": 2}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+  rows-portability-draw-capability-sdk-floor-macos-arm64-portability-2:
+    name: "capability: SDK floor (macos-arm64) [portability] [draw 2 of 2]"
+    needs: [plan, rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-draw-capability-sdk-floor-macos-arm64-portability-2') && needs.rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1.result == 'success' && needs.rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1.outputs.gave_back == 'true' }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] }}
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 104 || 24 }}
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+      found: ${{ steps.row.outputs.found }}
+    env:
+      CI_ROW: |
+        {"name": "capability: SDK floor (macos-arm64) [portability]", "runner": "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] }}", "virtual_mac": "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 'mac-26' || '' }}", "label": "macos-26", "make": "check-sdk-floor", "fvm-floor": true, "hardware_prefer": "speed=fast", "timeout_minutes": ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 100 || 20 }}, "job_timeout_minutes": ${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 104 || 24 }}, "class": "portability", "draw": 2, "draws": 2, "found": "${{ needs.rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1.outputs.found }}"}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ env.CI_ROW }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(env.CI_ROW).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+# support:end rows
+  no-id:
+    name: "static: A draw that says nothing"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      gave_back: ${{ steps.row.outputs.gave-back }}
+    steps:
+      - id: row
+        run: echo a step of id row that hands out no gave-back
+  no-id-refused:
+    name: "static: The gate refuses it"
+    needs: [plan, no-id]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The gate's judge over that job
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: bash tool/ci/probe_no_id.sh
+  gate:
+    name: "gate: Probe chain"
+    needs: [plan, no-id, no-id-refused, rows-base-draw-capability-linux-packages-ubuntu-x64-1, rows-base-draw-capability-linux-packages-ubuntu-x64-2, rows-base-draw-capability-linux-packages-ubuntu-x64-3, rows-base-draw-capability-linux-packages-ubuntu-x64-4, rows-base-draw-capability-linux-packages-ubuntu-x64-5, rows-base-draw-capability-linux-packages-ubuntu-x64-6, rows-portability-draw-capability-sdk-floor-macos-arm64-portability-1, rows-portability-draw-capability-sdk-floor-macos-arm64-portability-2]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # the gate lists the Actions caches of its ref
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Judge the chains
+        uses: ./actions/gate
+        with:
+          needs: ${{ toJSON(needs) }}
+          jobs: ${{ needs.plan.outputs.jobs }}
+          table: tool/probe.plan.json

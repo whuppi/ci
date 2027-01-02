@@ -196,6 +196,32 @@ void main() {
       }
     });
 
+    test('write writes nothing over a steps file that reads the matrix', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/row-steps.yml').writeAsStringSync('- run: echo "\${{ matrix.make }}"\n');
+      final String before = File('${dir.path}/full-test.yml').readAsStringSync();
+      final ProcessResult result = gate(<String>['write', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, isNot(0));
+      expect('${result.stderr}', contains('ERROR row-steps'));
+      expect(File('${dir.path}/full-test.yml').readAsStringSync(), before);
+    });
+
+    test('a drawn row whose steps file has no step of id row running actions/row is row-steps, at check and at write', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          'subject: product, timeout_minutes: 20 }', 'subject: product, timeout_minutes: 20, hardware: { maker: intel } }'));
+      const String said = 'ERROR row-steps: row-steps.yml: a row is drawn, and no step of id row runs actions/row; write `id: row`';
+      for (final String command in <String>['check', 'write']) {
+        final ProcessResult result = gate(<String>[command, '--model', 'support.yaml'], cwd: dir.path);
+        expect(result.exitCode, isNot(0), reason: command);
+        expect('${result.stderr}', contains(said), reason: command);
+      }
+      final File steps = File('${dir.path}/row-steps.yml');
+      steps.writeAsStringSync(steps.readAsStringSync().replaceFirst('- name: Read the row\n', '- name: Read the row\n  id: row\n'));
+      expect('${gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path).stderr}', isNot(contains('ERROR row-steps')));
+    });
+
     test('a gate with no gate-needs block is bad-gate-block', () {
       final Directory dir = fixtureCopy();
       final File wf = File('${dir.path}/full-test.yml');
