@@ -34,9 +34,9 @@
 #            Apple's index sdkToSimulatorMappings: 18.3.1 and 18.6 are covered
 #            by 18.2 and 18.5, 26.3.1 by 26.2, 26.4 and 26.4.1 by 26.4; a
 #            runtime the index has no mapping for (15.2) uses its own version.
-#   class    blank except where a line is typed `base` so a run on the
-#            plentiful macos-26 image has one row per runtime, not a walk (a
-#            typed class only makes a row commoner, and its why says why).
+#   class    blank except where a line is typed `base`, so that the runtime has
+#            a row of its own on every run, not a place in a walk (a typed
+#            class only makes a row commoner, and its why says why).
 #   why      the reason for a typed class.
 #   safari   blank where the runtime's Safari has its major and minor number; the
 #            image's iOS 27.1 (build 24A94425) ships Safari 27.0.
@@ -115,9 +115,9 @@
 26.1	download	macos-26	iPhone SE (3rd generation)	26	26.1				26.0-26.1
 26.2	download	macos-26	iPhone SE (3rd generation)	26	26.2				26.2-26.3.1
 26.3.1	download	macos-26	iPhone SE (3rd generation)	26	26.2				26.2-26.3.1
-26.4	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row		26.4-26.5
-26.4.1	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row		26.4-26.5
-26.5	download	macos-26	iPhone SE (3rd generation)	26	26.5	base	macos-26 is not scarce, so each runtime has its own row		26.4-26.5
+26.4	download	macos-26	iPhone SE (3rd generation)	26	26.4				26.4-26.4.1
+26.4.1	download	macos-26	iPhone SE (3rd generation)	26	26.4				26.4-26.4.1
+26.5	download	macos-26	iPhone SE (3rd generation)	26	26.5	base	the newest iOS 26 runtime stands on every pull request		26.5
 # iOS 27: every line maps to the SDK of its own number. The image carries 27.0,
 # 27.1 and 27.2; it lists only an iPhone Duo on 27.1.
 27.0	download	xcode-27	iPhone 17e	27	27.0	base	xcode-27 is not scarce, so each runtime has its own row		27

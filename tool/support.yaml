@@ -207,7 +207,7 @@ worlds:
           class: class
           walk_by: walk
           walk_title: "iOS runtimes {walk}"
-          walk_why: "the scarce macos-15 installs and boots a walk's runtimes on one Mac, as macos-26 does those of iOS 26 below 26.4; the other lines of macos-26 and of xcode-27 are typed base, each runtime a row of its own"
+          walk_why: "the scarce macos-15 installs and boots a walk's runtimes on one Mac, as macos-26 does those of iOS 26 but 26.5; 26.5 and the lines of xcode-27 are typed base, each runtime a row of its own"
           walk_limits: { file: actions/capabilities/ios-simulator/boot_runtimes.sh, each: [IOS_SIMULATOR_VERSION_LIMIT, IOS_SIMULATOR_REMOVAL_LIMIT] }
 
 rows:
