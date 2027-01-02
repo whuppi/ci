@@ -90,15 +90,26 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 
 ## Moving to 18.0.0
 
-Do these on the branch that moves the `whuppi/ci` pins.
+Do these on the branch that moves the `whuppi/ci` pins. A repository on an older release does the sections in between first, oldest first, on the same branch.
 
-**Our own compiled code is never cached.** The capability `artifact-cache` and its row keys are gone, and a row that still carries one fails by the key's name. Take `artifact-cache`, `artifact-cache-name`, `artifact-cache-paths`, `artifact-cache-ready-files`, `artifact-cache-key-paths`, `artifact-cache-key-files` and `artifact-cache-make` off your rows and out of `row-overrides`, and give each such row's check the `timeout_minutes` of a build from nothing. Run `make support-write`.
+Move every `whuppi/ci` ref to `@v18.0.0`, the ones in `.github/row-steps.yml` too. Then run `bash tool/ci_tool.sh --root`, which fetches that release into `.ci-tool/`, and run `make support-write` after each change to the model. **An admin** marks a step that needs an admin of the repository or the organization.
+
+**Caches.** Everyone does these.
+
+1. Take these row keys off `tool/support.yaml` and out of `row-overrides` in `.github/row-steps.yml`: `cache-save`, `cache-backend`, `rust-cache`, `rust-cache-save`, `rust-ghcr-target`, `registry-cache-fresh`, `registry-cache-missing`, `rust-engine-key`, `rust-engine-glob`, `rust-vendor-root`, `pods-cache`, `pods-cache-target`, `pods-cache-fresh`, `stage-key` (and the model's `stage_key`), and every `artifact-cache` key, `artifact-cache-save` among them. A row that still carries one fails by the key's name. `rust-cache-key` stays, in lower case.
+2. One key, `cache`, takes their place: `auto` (the default) saves on a protected branch and reads anywhere else; `read` never saves; `off` is for a row of a release you wrote by hand (the rows the tool writes for a release have it).
+3. Our own compiled code is never cached, and `rust` keeps the outside crates alone, so a row builds from nothing what it took from a cache before. Give each such check the `timeout_minutes` of that build.
+4. A save needs `packages: write`: in the model, give each check whose rows are to save `permissions: { packages: write }` and `permissions_why`. Without it the row warns and saves nothing. Saves happen on a protected branch alone.
+5. Delete your caller of `cache-cleanup.yml`, which is gone, and take `retention-days` off your call of `registry-cache-prune.yml`.
+6. Replace what the workflow lint now refuses: `actions/cache` (use `capabilities/registry-cache`), `Swatinem/rust-cache` (the row key `rust`), `actions/stale` (`auto-close.yml`). `astral-sh/setup-uv` takes `enable-cache: false`, `docker/setup-buildx-action` takes `cache-binary: false`, GitHub's `setup-java` takes no `cache` input. An action with no line in `tool/outside_actions.txt` of whuppi/ci is refused too: ask for a line.
+7. Give every job that runs `actions/gate` the permission `actions: read`, in your checks workflow and in the one that calls `pull-request.yml`.
+8. **An admin**, just before the merge: `gh cache delete --all`. After the first save on the protected branch, set the package `ghcr.io/<owner>/<repo>/cache` to Public in its settings; no API does this. A private repository caches nothing.
 
 **A release waits for a person.** The workflow lint is red until steps 1 and 2 are done, and the `Required checks` job until step 3.
 
-1. State every environment your workflows name under `environments:` in `.github/reviews.yml`, deploy workflows too ([the form](ARCHITECTURE.md#releases-wait-for-a-person)). A public repository names at least one reviewer for its production environment, the one of `prod-branch` (default `prod`). A private repository whose GitHub holds no approval states `reviewers: none` with a `why` for each, the production one too. A repository with no `reviews.yml` writes the three review keys too, `approvals: 0`, `code_owners: false`, `dismiss_stale: false`.
+1. State every environment your workflows name under `environments:` in `.github/reviews.yml`, deploy workflows too ([the form](ARCHITECTURE.md#releases-wait-for-a-person)). A publish job whose environment is the branch needs each branch it can publish from. A public repository names at least one reviewer for its production environment, the one of `prod-branch` (default `prod`). A private repository whose GitHub holds no approval states `reviewers: none` with a `why` for each, the production one too. A repository with no `reviews.yml` writes the three review keys too, `approvals: 0`, `code_owners: false`, `dismiss_stale: false`.
 2. Give the caller of `release.yml` `actions: read` beside `contents: write`, and `prod-branch` when your production branch has another name than `prod`; give the caller of `pull-request.yml` `actions: read`. Every job that publishes or deploys names a stated environment, or needs a job that does.
-3. An admin runs `bash .ci-tool/tool/ci/print_environments.sh . | bash`, and deletes the environments the file does not state, or states them.
+3. **An admin** runs `bash .ci-tool/tool/ci/print_environments.sh . | bash` from a checkout of this branch, and deletes the environments the file does not state, or states them.
 4. A private repository on GitHub's free plan keeps its publishing secret as a repository secret ([`SECRETS.md`](SECRETS.md)), which every workflow of every branch can read.
 
 **The virtual Macs.** Do these only where the repository is to use them; without the model key nothing changes.
@@ -118,16 +129,23 @@ Do these on the branch that moves the `whuppi/ci` pins.
            - MACOS_VM_IMAGE_KEY
    ```
 
-5. **A stranger's rows that need the key.** Where a row needs the key, `make support-write` is red (`bad-strangers-block`) until the repository has the third workflow. Copy `.github/workflows/strangers.yml` from whuppi/ci, keep its marker lines and name it under `generated:`; the tool writes the rows and their step (`strangers_source` says where the tree goes when it is not the package folder). State `outside: { reviewers: [...] }` under `environments:` in `.github/reviews.yml`, and apply GitHub's side in the order below ([the form](ARCHITECTURE.md#a-strangers-rows-that-need-the-key)), and add `strangers.yml` to `dangerous-triggers` in `.github/zizmor.yml`. The organization secret `MACOS_VM_IMAGE_KEY` must reach the repository.
+5. **A stranger's rows that need the key.** Where a row needs the key, `make support-write` is red (`bad-strangers-block`) until the repository has the third workflow ([the form](ARCHITECTURE.md#a-strangers-rows-that-need-the-key)):
+   1. Copy `.github/workflows/strangers.yml` from whuppi/ci, keep its marker lines and name it under `generated:`; the tool writes the rows and their step (`strangers_source` says where the tree goes when it is not the package folder).
+   2. In the copy, set `branches:` to the branches your pull requests go into (`[dev, prod]`, say; as copied it says `main`, and the road never runs), and replace each `@main` outside the marker blocks with the release you pin.
+   3. State `strangers: { reviewers: [...] }` under `environments:` in `.github/reviews.yml`, and add `strangers.yml` to `dangerous-triggers` in `.github/zizmor.yml`.
+   4. **An organization admin** checks on the page of the secret `MACOS_VM_IMAGE_KEY` that the repository is given it.
 
-   The order matters, and needs no bypass. `strangers.yml` runs from the base branch, so it cannot run on the pull request that brings it.
-   1. Right before the merge, an admin applies the environments (`print_environments.sh`). Until the merge, other pull requests of the repository are red at `Required checks`, which finds an environment their tree does not state.
+   Then apply GitHub's side in this order, which needs no bypass. `strangers.yml` runs from the base branch, so it cannot run on the pull request that brings it.
+   1. Right before the merge, **an admin** applies the environments (`print_environments.sh`, as above). Until the merge, other pull requests of the repository are red at `Required checks`, which finds an environment their tree does not state.
    2. Merge. `Required checks` passes with a notice for the new gate, since the base branch does not have its workflow yet.
-   3. Right after the merge, an admin applies the rulesets (`print_ruleset.sh`), which now require `gate: A stranger's key rows`. Between the merge and this, every pull request is red at `Required checks`, by design.
+   3. Right after the merge, **an admin** applies the ruleset of each branch (`bash .ci-tool/tool/ci/print_ruleset.sh . <branch>` prints it; the README, "What a merge needs", has the call), which now requires `gate: A stranger's key rows into <branch>`. Between the merge and this, every pull request is red at `Required checks`, by design.
    4. A pull request that was open before the merge gets the new gate when it is next pushed to, or closed and reopened.
-6. Pass no `virtual-macs` input; the workflow lint refuses it in a repository of whuppi.
 
-**A release's Mac jobs.** The workflow lint refuses a Mac label written by hand, in a release and in a manual run's runner choices too.
+   A pull request of Dependabot gets no key and no road: its own run leaves the rows that need the key out, with a notice.
+6. A machine, and an Android phone beside it, reaches no address of its runner: a test that used a service of the runner runs that service in the machine, where the phone reaches it with `adb reverse`.
+7. Pass no `virtual-macs` input; the workflow lint refuses it in a repository of whuppi.
+
+**Mac jobs written by hand.** Everyone does these: the workflow lint refuses a Mac label written by hand in any workflow, in a `runs-on`, a matrix `runner` and a `runner` input's choices. Take macOS out of the choices of a manual run (`debug-ssh.yml`, say). A Mac job of a workflow of your own that is no release (a nightly run, a measurement) becomes a check of the model with its rows. A release's Mac jobs become rows the tool writes:
 
 1. In `tool/support.yaml`, give each check that the release runs `at_release: also` (the checks run it too) or `at_release: only`, with rows on the runners it needs. Name the release workflow under `generated:`.
 2. In the release workflow, add a `plan` job and the marker blocks `runner-labels` and `release-<check>`, as [Release rows](../tool/support_matrix/README.md#release-rows) shows, and give the matrix jobs `needs: [plan]`, `runs-on: ${{ matrix.runner }}` and `row: ${{ toJSON(matrix) }}`. Delete the matrix lines written by hand, and take a Mac label out of the choices of a `runner` input. Give a make target that takes a factor's value a default (`ROW ?= linux`).
