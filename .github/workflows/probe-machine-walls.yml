@@ -65,6 +65,28 @@ jobs:
         uses: ./ci/actions/row-setup
         with:
           row: ${{ matrix.row }}
+      - name: qemu runs as ci-guest, which cannot read the runner
+        if: matrix.mode == 'escape'
+        shell: bash
+        run: |
+          ps -eo user:12,pid,cmd | grep '[q]emu-system' | cut -c1-160
+          test -n "$(pgrep -u ci-guest -f qemu-system)"
+          worker="$(pgrep -f Runner.Worker | sed -n 1p)"
+          test -n "$worker"
+          ps -o user=,pid=,cmd= -p "$worker" | cut -c1-100
+          as_guest() { sudo setpriv --reuid="$(id -u ci-guest)" --regid="$(id -g ci-guest)" --init-groups -- "$@"; }
+          # Controls: the user can be entered, and root opens what it must not.
+          as_guest id
+          sudo sh -c 'exec 3< "$1"' sh "/proc/$worker/environ"
+          sudo sh -c 'exec 3< "$1"' sh "/proc/$worker/mem"
+          for f in environ mem; do
+            if as_guest sh -c 'exec 3< "$1"' sh "/proc/$worker/$f" 2>/dev/null; then
+              echo "probe FAIL: ci-guest opens the worker's $f"; exit 1
+            fi
+            echo "probe ok: ci-guest cannot open the worker's $f"
+          done
+          if as_guest sudo -n true 2>/dev/null; then echo "probe FAIL: ci-guest has sudo"; exit 1; fi
+          echo "probe ok: ci-guest has no sudo"
       - name: The escape runs in the machine
         id: run
         if: matrix.mode == 'escape'
