@@ -86,6 +86,7 @@ source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/settle.sh"
 source "$here/adb_log.sh"
 source "$here/../../../tool/ci/guard_lib.sh"
+source "$here/phone_user.sh"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
 BROWSER_PAGE="${ANDROID_EMULATOR_BROWSER_PAGE:-$here/browser_page.sh}"
@@ -141,11 +142,10 @@ ensure_avd() {
 # Starts the emulator with the given flags; returns at once.
 launch() {
   log "launching with flags: ${*:-<none: save a quick-boot snapshot on kill>}"
-  # -gpu swiftshader_indirect: left to choose, the emulator renders through
-  # the host's Vulkan driver, and the Ubuntu runner's lavapipe (llvmpipe
-  # JIT) kills the emulator with an illegal instruction when the app's
-  # surfaces are torn down. SwiftShader is the software path made for this.
-  "$SDK/emulator/emulator" -port 5554 -avd test ${accel_words[@]+"${accel_words[@]}"} "$@" -gpu swiftshader_indirect \
+  # -gpu swiftshader_indirect: left to choose, the emulator renders through the host's
+  # Vulkan driver, and the Ubuntu runner's lavapipe (llvmpipe JIT) kills it with an illegal
+  # instruction when the app's surfaces are torn down. SwiftShader is the software path for this.
+  ${PHONE_USER:+as_phone} "$SDK/emulator/emulator" -port 5554 -avd test ${accel_words[@]+"${accel_words[@]}"} "$@" -gpu swiftshader_indirect \
     -no-window -noaudio -no-boot-anim \
     >"$TMP/emulator-stdout.log" 2>&1 &
   echo $! >"$TMP/emulator.pid"
@@ -161,10 +161,10 @@ stop() {
   pid=$(cat "$TMP/emulator.pid" 2>/dev/null || true)
   if [ -n "$pid" ]; then
     WAIT_SUBJECT=android-emulator wait_until "$ANDROID_EMULATOR_STOP_LIMIT" "$ANDROID_EMULATOR_STOP_PAUSE" emulator_gone "$pid"
-    kill -9 "$pid" 2>/dev/null || true
+    phone_kill "$pid"
   fi
   bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ADB" kill-server >/dev/null 2>&1 || true
-  bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ADB" start-server >/dev/null 2>&1 || true
+  bounded "$ANDROID_EMULATOR_ADB_LIMIT" ${PHONE_USER:+as_phone} "$ADB" start-server >/dev/null 2>&1 || true
 }
 
 # The emulator process is still running; it exits at once on a bad AVD.

@@ -1,8 +1,0 @@
-# The rows the strangers' workflow leaves out: those whose keys all hold `when`
-# and do not all hold `unless`. A row with an Android phone boots it on the
-# runner, outside the closed user, and the machine drives it by adb, which is a
-# shell on it; one with no accelerator boots the phone inside the machine.
-# docs/ARCHITECTURE.md, "A stranger's rows that need the key".
-leave_out:
-  when: { android-emulator: "true" }
-  unless: { android-accel: "none" }

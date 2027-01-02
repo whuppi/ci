@@ -1,0 +1,37 @@
+# A probe, on a throwaway branch alone: one row with a phone beside the x64 Mac machine,
+# as this change runs every such row. Its make target is check-phone-walls, run in the
+# Mac. Green means the phone booted, the Mac reached it and from the phone's shell nothing
+# of the runner and no address of the cloud opens. The last step names what the firewall
+# refused to the machine's user. Delete the branch after.
+name: Probe phone user
+
+on:
+  push:
+    branches: ['probe/phone-user']
+
+permissions: {}
+
+jobs:
+  row:
+    name: "probe: phone walls"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The row
+        uses: ./ci/actions/row
+        with:
+          row: '{"make":"check-phone-walls","macos-vm":"x64","needs_key":true,"android-emulator":true,"android-emulator-reconcile":false,"hw-accel":true,"api-level":"30","fvm":false,"cache":"off","timeout_minutes":75}'
+          image-key: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+      - name: What was refused, and who runs the phone
+        if: always()
+        shell: bash
+        run: bash ci/tool/ci/probe_report.sh

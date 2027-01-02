@@ -49,6 +49,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/page_lib.sh"
 source "$here/../../../tool/ci/guard_lib.sh"
+source "$here/phone_user.sh"
+# A phone under a user of its own reaches the runner at the ports its user may open.
+[ -z "${PHONE_USER:-}" ] || export PAGE_PORT="$PHONE_PAGE_PORT"
 
 adb="${ANDROID_EMULATOR_ADB:-${ANDROID_HOME:?ANDROID_HOME is not set}/platform-tools/adb}"
 serial="${ANDROID_EMULATOR_SERIAL:-emulator-5554}"

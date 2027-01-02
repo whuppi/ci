@@ -3,7 +3,6 @@
 /// table (`tool/support.plan.json`) names.
 library;
 
-import 'package:yaml/yaml.dart';
 import 'permissions.dart';
 import 'types.dart';
 
@@ -109,7 +108,7 @@ bool _keepsUnread(RunRow row) => row.keys['unread'] == 'keep';
 /// that keep the unread files wait only for the base job of their own kind: a
 /// run of those rows alone leaves the other base job out, and a job that waits
 /// for one that never runs is skipped, which the gate would let pass.
-List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false, RoadRule road = const RoadRule()}) {
+List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false}) {
   // With the switch on, a row that a machine with an encrypted image runs needs the
   // key in every run that takes it, as a row that boots such a machine itself does:
   // a run without the key leaves its job out, and never moves it to a hosted Mac.
@@ -201,75 +200,11 @@ Map<String, String> permissionsOf(RowJob job) {
 /// The environment whose approval holds the jobs of the strangers' workflow.
 const String strangersEnvironment = 'strangers';
 
-/// Which rows the strangers' workflow leaves out (`data/strangers_rows.yml`): a
-/// row whose keys all hold [when] and do not all hold [unless]. With no [when] it
-/// leaves out none.
-class RoadRule {
-  /// Creates a rule.
-  const RoadRule({
-    this.when = const <String, String>{},
-    this.unless = const <String, String>{},
-  });
-
-  /// Reads the file's text. Throws a [FormatException] for another shape.
-  factory RoadRule.parse(String yamlText) {
-    final Object? root = loadYaml(yamlText);
-    final Object? rule = root is YamlMap ? root['leave_out'] : null;
-    Map<String, String> words(Object? map) {
-      if (map is! YamlMap) {
-        throw const FormatException(
-            'strangers_rows: leave_out holds the maps when and unless');
-      }
-      return <String, String>{
-        for (final MapEntry<Object?, Object?> e in map.entries)
-          '${e.key}': '${e.value}',
-      };
-    }
-
-    if (rule is! YamlMap) {
-      throw const FormatException('strangers_rows: holds leave_out');
-    }
-    return RoadRule(when: words(rule['when']), unless: words(rule['unless']));
-  }
-
-  /// The keys a left-out row holds.
-  final Map<String, String> when;
-
-  /// The keys that keep such a row in.
-  final Map<String, String> unless;
-
-  /// Whether [row] is left out.
-  bool leaves(RunRow row) =>
-      when.isNotEmpty &&
-      when.entries.every((MapEntry<String, String> e) => row.keys[e.key] == e.value) &&
-      !(unless.isNotEmpty &&
-          unless.entries.every((MapEntry<String, String> e) => row.keys[e.key] == e.value));
-}
-
 /// The jobs of the strangers' workflow among [jobs]: those whose rows need the
 /// image key and no grant that writes, since a fork's token only reads.
-/// A row [road] leaves out is not there, and a job of such rows alone.
-List<RowJob> strangersJobsOf(List<RowJob> jobs, [RoadRule road = const RoadRule()]) => <RowJob>[
+List<RowJob> strangersJobsOf(List<RowJob> jobs) => <RowJob>[
       for (final RowJob job in jobs)
-        if (job.needsKey && !job.sameRepository)
-          if (!job.rows.every(road.leaves))
-            RowJob(
-              id: job.id,
-              rowClass: job.rowClass,
-              grant: job.grant,
-              waitsFor: job.waitsFor,
-              oneAtATime: job.oneAtATime,
-              rows: <RunRow>[
-                for (final RunRow row in job.rows)
-                  if (!road.leaves(row)) row,
-              ],
-              stage: job.stage,
-              stageWait: job.stageWait,
-              grantWhy: job.grantWhy,
-              onForks: job.onForks,
-              keepsUnread: job.keepsUnread,
-              needsKey: job.needsKey,
-            ),
+        if (job.needsKey && !job.sameRepository) job,
     ];
 
 /// The text of every rows job, each at two spaces (the job level of a workflow
@@ -418,20 +353,7 @@ String scalarOf(String value) =>
 /// drop the unread files, how many of its rows each runner label takes, grant,
 /// waits, and whether it is run only for a same-repository run. A model whose
 /// [virtualMacs] is on says so at the top, as the switch a run reads.
-/// What the plan table says of the rows of [job] that the strangers' workflow
-/// leaves out, and of a job it has none of.
-String _leftOut(RowJob job, RoadRule road) {
-  if (!job.needsKey || job.sameRepository) {
-    return '';
-  }
-  final int left = job.rows.where(road.leaves).length;
-  if (left == 0) {
-    return '';
-  }
-  return '"strangers_left_out": $left, ${left == job.rows.length ? '"strangers": false, ' : ''}';
-}
-
-String planTableJson(List<RowJob> jobs, {bool virtualMacs = false, RoadRule road = const RoadRule()}) {
+String planTableJson(List<RowJob> jobs, {bool virtualMacs = false}) {
   final StringBuffer out = StringBuffer(
       '{\n${virtualMacs ? '  "virtual_macs": true,\n' : ''}  "jobs": [\n');
   for (int i = 0; i < jobs.length; i++) {
@@ -453,7 +375,6 @@ String planTableJson(List<RowJob> jobs, {bool virtualMacs = false, RoadRule road
         '[${job.waitsFor.map((String w) => '"$w"').join(', ')}], '
         '"same_repository": ${job.sameRepository}, '
         '${job.needsKey ? '"needs_key": true, ' : ''}'
-        '${_leftOut(job, road)}'
         '"one_at_a_time": ${job.oneAtATime}}');
     out.write(i == jobs.length - 1 ? '\n' : ',\n');
   }

@@ -71,6 +71,10 @@ if [ "$phone" = true ] && [ "${ROW_ANDROID_ACCEL:-}" = none ]; then phone=false 
 if [ "$phone" = true ]; then
   : "${ANDROID_HOME:?run_row_in_macos_vm.sh: the row has an Android phone, and the host has no ANDROID_HOME}"
   export INPUTS_API_LEVEL="${ROW_API_LEVEL:-30}" INPUTS_IMAGE="${ROW_ANDROID_EMULATOR_IMAGE:-}"
+  # The phone beside the machine runs as the machine's user, so it is no way around
+  # the machine's closed way to this runner.
+  source "$android/phone_user.sh"
+  phone_beside_machine
   # The server makes the key that the phone and the guest will share.
   bash "$android/adb_start.sh"
   RESULT_FILE="" bash "$android/emulator_version.sh"

@@ -97,10 +97,14 @@ rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$
 ssh-keygen -q -t ed25519 -N "" -C macos-vm -f "$vm/id_ed25519"
 
 # The guest runs the package's code, so qemu and every restart of it run as a user that
-# holds nothing, whose way to the host is closed, but for the adb port of a phone that
-# runs there (5555). It reads the image folder and writes its own files alone.
+# holds nothing, whose way to the host is closed, but for the ports of a phone that
+# runs beside it (android-emulator/phone_user.sh), which runs as that user too. It
+# reads the image folder and writes its own files alone.
 phone_ports=()
-[ "${MACOS_VM_ANDROID:-false}" != true ] || phone_ports=(5555)
+if [ "${MACOS_VM_ANDROID:-false}" = true ]; then
+  source "$here/../android-emulator/phone_user.sh"
+  read -r -a phone_ports <<< "$(phone_host_ports)"
+fi
 VM_NET_USER="$(bash "$here/../../../tool/ci/close_host.sh" ${phone_ports[@]+"${phone_ports[@]}"})"
 export VM_NET_USER VM_READ_DIRS="$image"
 

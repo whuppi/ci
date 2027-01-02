@@ -32,7 +32,9 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin" "$dir/image" "$dir/arm" "$dir/system"
 cp "$here"/*.sh "$here"/*.py "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$root/tool/ci/close_host.sh" "$root/tool/ci/grant_access.sh" "$dir/ci/tool/ci/"
+mkdir -p "$dir/ci/actions/capabilities/android-emulator"
+cp "$root/actions/capabilities/android-emulator/phone_user.sh" "$dir/ci/actions/capabilities/android-emulator/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$root/tool/ci/close_host.sh" "$root/tool/ci/refused_ports.sh" "$root/tool/ci/grant_access.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 
 cat > "$dir/bin/qemu-system-x86_64" <<'STUB'
