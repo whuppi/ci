@@ -18,6 +18,7 @@ actions/stale	refused	it keeps its state in the Actions cache; use auto-close.ym
 astral-sh/setup-uv	needs	enable-cache=false
 docker/setup-buildx-action	needs	cache-binary=false
 actions/setup-java	without	cache cache-jdk
+actions/attest-build-provenance	none
 actions/checkout	none
 actions/upload-artifact	none
 actions/download-artifact	none

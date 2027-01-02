@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests: install_x86sim.sh x86sim_limits.sh
-# Proves install_x86sim.sh offline: stubs stand for the download, the disk clearing and
-# sysctl, and the "release" is a script that unpacks a stub x86sim. Cases: the pinned file
+# Proves install_x86sim.sh offline: stubs stand for the download, the disk clearing, sysctl
+# and oras, and the "release" is a script that unpacks a stub x86sim. Cases: the translator is
+# fetched before the first x86sim command, and one that cannot be stops before it; the pinned file
 # is asked for by its digest and unpacked, the command is written and the load limit
 # switched off; a download that fails, a release that does not unpack or hangs, a sysctl
 # that fails and a limit that cannot be set each fail with their own line.
@@ -46,7 +47,14 @@ cat > "$dir/bin/sysctl" <<'STUB'
 echo "sysctl $*" >> "$CALLS"
 [ -z "${SYSCTL_FAILS:-}" ] || exit 1
 STUB
+cat > "$dir/bin/oras" <<'STUB'
+#!/usr/bin/env bash
+echo "oras $1 $2" >> "$CALLS"
+exit 1
+STUB
 chmod +x "$dir/bin/"*
+# the pins of a row: none for the translator, whatever the repository's own file says
+printf 'X86SIM_VERSION="%s"\nX86SIM_TRANSLATOR=""\n' "$X86SIM_VERSION" > "$dir/pins"
 
 # run <expected exit> [VAR=value...]
 run() {
@@ -56,7 +64,7 @@ run() {
   rm -rf "${dir:?}/work"
   mkdir -p "$dir/work"
   env CALLS="$dir/calls" PATH="$dir/bin:$PATH" X86SIM_TMP="$dir/work" X86SIM_FETCH="$dir/bin/fetch" \
-    X86SIM_CLEAR="$dir/bin/clear" X86SIM_AS_ROOT= ${@+"$@"} bash "$here/install_x86sim.sh" > "$dir/out" 2>&1 || status=$?
+    X86SIM_CLEAR="$dir/bin/clear" X86SIM_AS_ROOT= X86SIM_PINS="$dir/pins" X86SIM_ORAS="$dir/bin/oras" ${@+"$@"} bash "$here/install_x86sim.sh" > "$dir/out" 2>&1 || status=$?
   [ "$status" = "$want" ] || { cat "$dir/out" >&2; fail "exit $status, expected $want for $*"; }
 }
 
@@ -76,6 +84,12 @@ has "$dir/out" "::error::x86sim: the release did not unpack"
 run 1 EXTRACT_HANGS=1 X86SIM_INSTALL_LIMIT=1
 has "$dir/out" "did not end in 1 seconds"
 ok "a release that cannot be fetched, does not unpack or hangs fails"
+
+printf 'X86SIM_VERSION="%s"\nX86SIM_TRANSLATOR="ghcr.io/o/r@sha256:%064d"\n' "$X86SIM_VERSION" 0 > "$dir/pinned"
+run 1 X86SIM_PINS="$dir/pinned"
+has "$dir/calls" "oras manifest fetch"
+if grep -F AppRun "$dir/calls" > /dev/null; then fail "x86sim ran before its translator was in"; fi
+ok "the translator goes in before the first x86sim command, and a fetch that fails stops there"
 
 run 1 SYSCTL_FAILS=1
 has "$dir/out" "::error::x86sim: unprivileged user namespaces could not be allowed"

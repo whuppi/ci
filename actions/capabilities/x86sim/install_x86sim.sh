@@ -2,7 +2,9 @@
 # Installs the pinned x86Sim release on a Linux runner and readies the host for it.
 #
 # In order: the disk is freed (a runtime unpacks to about 30 GB); the release's AppImage
-# is fetched by its digest in tool/versions.env and unpacked once, so no FUSE is needed;
+# is fetched by its digest in tool/versions.env and unpacked once, so no FUSE is needed; our
+# translator goes over the release's own (install_translator.sh), which has to happen before
+# the first x86sim command, since that command copies the release for the phones to run;
 # the command `x86sim` is written into the state folder; Ubuntu's AppArmor rule against
 # unprivileged user namespaces is switched off, which Darling needs to run without root;
 # and x86Sim's own refusal of a boot on a busy machine is switched off, since its
@@ -57,6 +59,9 @@ rm -rf "${state:?}/appimage" "${state:?}/squashfs-root"
 bounded "$X86SIM_INSTALL_LIMIT" unpack || die "the release did not unpack"
 mv "$state/squashfs-root" "$state/appimage"
 rm -f "${state:?}/x86sim.AppImage"
+
+# Before the first x86sim command, which copies the release for the phones to run.
+X86SIM_TMP="${state%/x86sim}" bash "$here/install_translator.sh"
 
 cat > "$state/bin/x86sim" <<EOF
 #!/bin/sh
