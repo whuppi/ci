@@ -1,0 +1,57 @@
+name: Probe - the Mac's own phone at API 32, told that it is slow
+
+# A probe branch only: this file and probe/. The row that boots the Android phone in a
+# virtual Mac with no accelerator, at API 32 in place of 30, with
+# ro.hw_timeout_multiplier=10 set over adb as root and the framework started again: four
+# copies, and two controls that start the framework again with no multiplier. The row's
+# limit is 90 minutes here, so that a slow copy is measured and not cut.
+on:
+  push:
+    branches: ['probe/row32']
+
+permissions: {}
+
+jobs:
+  row:
+    name: ${{ matrix.name }} [${{ matrix.virtual_mac }}]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "API 32 multiplier 10 (1)", runner: "${{ 'ubuntu-24.04' }}", virtual_mac: "mac-15-intel", needs_key: true, label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, android-accel: "none", api-level: "32", timeout_minutes: 90, job_timeout_minutes: 94, class: base }
+          - { name: "API 32 multiplier 10 (2)", runner: "${{ 'ubuntu-24.04' }}", virtual_mac: "mac-15-intel", needs_key: true, label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, android-accel: "none", api-level: "32", timeout_minutes: 90, job_timeout_minutes: 94, class: base }
+          - { name: "API 32 multiplier 10 (3)", runner: "${{ 'ubuntu-24.04' }}", virtual_mac: "mac-15-intel", needs_key: true, label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, android-accel: "none", api-level: "32", timeout_minutes: 90, job_timeout_minutes: 94, class: base }
+          - { name: "API 32 multiplier 10 (4)", runner: "${{ 'ubuntu-24.04' }}", virtual_mac: "mac-15-intel", needs_key: true, label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, android-accel: "none", api-level: "32", timeout_minutes: 90, job_timeout_minutes: 94, class: base }
+          - { name: "API 32 control (1)", runner: "${{ 'ubuntu-24.04' }}", virtual_mac: "mac-15-intel", needs_key: true, label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, android-accel: "none", api-level: "32", timeout_minutes: 90, job_timeout_minutes: 94, class: base }
+          - { name: "API 32 control (2)", runner: "${{ 'ubuntu-24.04' }}", virtual_mac: "mac-15-intel", needs_key: true, label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, android-accel: "none", api-level: "32", timeout_minutes: 90, job_timeout_minutes: 94, class: base }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: b7accf5ca73469ff39159ab1b01da7e66b4a0cdc
+          persist-credentials: false
+          path: ci
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: probe-branch
+
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+
+      - name: Tell the phone it is slow, between its start and its settling
+        shell: bash
+        env:
+          MULT: ${{ contains(matrix.name, 'control') && '0' || '10' }}
+        run: python3 -I probe-branch/probe/patch.py ci "$MULT"
+
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
