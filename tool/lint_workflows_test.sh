@@ -1507,7 +1507,8 @@ ok "a Mac label written by hand is refused, and the model's rows and the plan's 
 road_section() {
   awk '/^── a workflow on pull_request_target with rows holds nothing/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
 }
-road_on='on:
+road_on='permissions: {}
+on:
   pull_request_target:
     branches: [main]'
 sha=0123456789abcdef0123456789abcdef01234567
@@ -1525,6 +1526,8 @@ road_job="  rows:
           source-commit: $sha"
 repo="$work/road"
 new_repo "$repo"
+mkdir -p "$repo/.github"
+printf 'environments:\n  outside: { reviewers: [someone] }\n  open: { reviewers: none, why: x }\n' > "$repo/.github/reviews.yml"
 workflow "$repo" x.yml "$road_on" "$road_job"
 lint "$repo"
 clean "$(road_section "$out")" "a road that holds nothing"
@@ -1548,6 +1551,15 @@ road "an action that is not pinned is refused" "neither whuppi/ci's nor pinned" 
   's|    steps:|    steps:\n      - uses: someone/thing@v1|'
 road "rows with no environment are refused" "names no environment" '/environment:/d'
 road "a row with no source is refused" "no source-repository and source-commit" '/source-commit:/d'
+road "a rows job with no permissions map is refused" "states no permissions map" '/permissions:/,+1d'
+road "a job that reads the key and names no environment is refused" "reads the secret MACOS_VM_IMAGE_KEY and names no environment" '/environment:/d'
+road "an environment with no reviewers is refused" "states with no list of reviewers" 's|environment: outside|environment: open|'
+road "an environment that the file does not state is refused" "states with no list of reviewers" 's|environment: outside|environment: other|'
+workflow "$repo" x.yml "${road_on#permissions: \{\}
+}" "$road_job"
+lint "$repo"
+flagged "$(road_section "$out")" "states no permissions: {} at its top" "no permissions at the top"
+ok "a road with no permissions: {} at its top is refused"
 workflow "$repo" x.yml "$road_on" "$road_job
     secrets: inherit"
 lint "$repo"

@@ -46,7 +46,6 @@ jobs:
           event: ${{ github.event_name }}
           base-ref: ${{ github.base_ref }}
           outside-only: true
-          holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}
           variables: ${{ toJSON(vars) }}
           # support:begin runner-labels
           runner-labels: 'macos-15-intel>mac-15-intel ubuntu-24.04'

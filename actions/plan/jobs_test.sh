@@ -120,8 +120,8 @@ check "and for a pull request of Dependabot, which holds no key" \
   '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci PR_AUTHOR='dependabot[bot]' HOLDS_KEY=true
 check "none for a pull request of this repository, whose own run held the key" \
   '[]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci PR_AUTHOR=ann HOLDS_KEY=true
-check "a stranger's run without the key is red: its rows never fall to a hosted Mac" \
-  error CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci
+check "the plan of a stranger's run holds no key, and takes the rows all the same" \
+  '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci
 check "an OUTSIDE that is neither true nor false is refused" error CLASSES='[]' OUTSIDE=yes
 left="$(env -i PATH="$PATH" TABLE="$dir/table.json" CLASSES='["floor"]' "${pr_fork[@]}" bash "$here/jobs.sh" 2>&1 >/dev/null)"
 case "$left" in

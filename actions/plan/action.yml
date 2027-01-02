@@ -146,6 +146,17 @@ outputs:
 runs:
   using: composite
   steps:
+    # The strangers' road stands on a person's approval: red when the environment
+    # that holds its rows has no reviewer on GitHub, or the file names none.
+    - name: The approval of the strangers' rows is set
+      if: inputs.outside-only == 'true'
+      shell: bash
+      env:
+        REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ inputs.token }}
+        BASE_SHA: ${{ github.sha }}
+      run: bash "$GITHUB_ACTION_PATH/check_approval.sh" outside
+
     - id: labels
       shell: bash
       env:
@@ -203,7 +214,9 @@ runs:
         INPUTS_MAX_AGE: ${{ inputs.max-age }}
         INPUTS_OWN: ${{ inputs.own }}
         INPUTS_VIRTUAL_MACS: ${{ inputs.virtual-macs }}
-        INPUTS_HOLDS_KEY: ${{ inputs.holds-key }}
+        # The strangers' road: the plan holds no key, which only the approved rows
+        # jobs do, so it places their rows as a run that holds it.
+        INPUTS_HOLDS_KEY: ${{ inputs.holds-key == 'true' || inputs.outside-only == 'true' }}
         INPUTS_HOSTED_LABEL: ${{ inputs.hosted-label }}
         EVENT: ${{ github.event_name }}
         REPO: ${{ github.repository }}

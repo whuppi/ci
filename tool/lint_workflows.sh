@@ -963,24 +963,42 @@ end_section "no Mac label is written by hand"
 # A workflow on pull_request_target that runs rows runs a stranger's code beside
 # the organization's image key, in a virtual Mac that fetches the tree itself. Its
 # safety is that the job holds nothing else: the runner checks nothing out, one
-# secret, no write, pinned actions, an approval on every rows job, and every row
-# names the source the machine fetches.
+# secret, read by a job whose environment a person approves and by no other, no
+# permission beyond what a job writes out as a map, none of them write, pinned
+# actions, an approval on every rows job, and every row names the source the
+# machine fetches.
 begin "a workflow on pull_request_target with rows holds nothing but the image key"
+reviews='{}'
+[ -f .github/reviews.yml ] && reviews="$(yq -o=json '.' .github/reviews.yml 2>/dev/null || echo '{}')"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   json="$(yq -o=json '.' "$f" 2>/dev/null)" || continue
   jq -e '(.on // {}) | if type == "object" then has("pull_request_target") elif type == "array" then index("pull_request_target") != null else . == "pull_request_target" end' <<<"$json" >/dev/null || continue
   jq -e '[.jobs // {} | .[] | (.steps // [])[] | (.uses // "") | select(test("actions/row(-setup|-run)?(@|$)"))] | length > 0' <<<"$json" >/dev/null ||
     grep -qE '^[[:space:]]*# support:begin outside-rows[[:space:]]*$' "$f" || continue
   # Captured first: a check that did not run is a finding, never a pass.
-  if ! found="$(jq -r '
+  if ! found="$(jq -r --argjson reviews "$reviews" '
     (.permissions // null) as $top
     | ($top | if . == "write-all" then ["write-all\tpermissions"]
         elif type == "object" then [to_entries[] | select(.value == "write") | "the workflow grants \(.key): write, and a stranger\u0027s code runs in it\t\(.key): write"]
         else [] end)[],
+      (if $top != {} then "the workflow states no permissions: {} at its top, so a job that states none takes the repository\\u0027s default\tpermissions" else empty end),
+      ((del(.jobs) | tojson | [scan("secrets\\.([A-Za-z0-9_-]+)") | .[0]] | unique | .[])
+        | select(. != "GITHUB_TOKEN") | "the workflow reads the secret \(.) outside a job, where no approval holds it\tsecrets.\(.)"),
       ((.jobs // {}) | to_entries[] | .key as $k | .value as $j
         | (($j.permissions // null) | if . == "write-all" then ["job \($k) grants write-all\tpermissions"]
              elif type == "object" then [to_entries[] | select(.value == "write") | "job \($k) grants \(.key): write, and a stranger\u0027s code runs in it\t\(.key): write"]
              else [] end)[],
+          (if ($j.permissions | type) != "object" then "job \($k) states no permissions map\t\($k):" else empty end),
+          (if $j.environment == null then
+             ($j | tojson | [scan("secrets\\.([A-Za-z0-9_-]+)") | .[0]] | unique | .[]
+              | select(. != "GITHUB_TOKEN") | "job \($k) reads the secret \(.) and names no environment, so no approval holds it\tsecrets.\(.)")
+           else empty end),
+          (if $j.environment != null and ([$j.steps // [] | .[] | (.uses // "") | select(test("actions/row(-setup|-run)?(@|$)"))] | length > 0) then
+             ($j.environment | if type == "object" then .name else . end) as $e
+             | ($reviews.environments[$e].reviewers // null) as $r
+             | if ($r | type) == "array" and ($r | length) > 0 then empty
+               else "job \($k) runs a stranger\\u0027s rows in the environment \($e), which .github/reviews.yml states with no list of reviewers\t\($e)" end
+           else empty end),
           ($j.steps // [] | .[] | (.uses // empty) as $u
              | if ($u | test("^actions/checkout@")) then "job \($k) checks a tree out on the runner; the machine fetches it itself\t\($u)"
                elif ($u | test("^whuppi/ci/") or test("@[0-9a-f]{40}$")) then empty

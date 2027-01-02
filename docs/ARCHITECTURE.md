@@ -172,8 +172,8 @@ A pull request from a fork gets no secret, so its own run cannot open an encrypt
 Its safety rests on the job holding nothing else, not on the machine's wall alone:
 
 - **The runner never holds the tree.** No checkout. The machine fetches the head commit by its forty hex digits, with its submodules, and deletes the unread files there (`macos-vm/guest_fetch.sh`). A row that names a source must run in a macOS virtual machine (`tool/ci/check_source.sh`).
-- **One secret, a token that reads.** The image key goes to the setup step alone, and is gone before the stranger's first byte.
-- **A person starts it.** The rows' jobs name the environment `outside`, which has a reviewer and no secret (`.github/reviews.yml`). GitHub's approval of outside contributors does not hold this trigger, so without it anyone could start a machine for hours.
+- **One secret, a token that reads.** The image key is in the environment of the setup steps of the approved rows jobs alone; the plan and the gate, which nobody approves, hold no secret.
+- **A person approves it.** The rows' jobs name the environment `outside`, which has a reviewer and no secret (`.github/reviews.yml`). The plan job is red when GitHub holds no reviewer for it. GitHub's approval of outside contributors does not hold this trigger, so without it anyone could start a machine for hours.
 - **The lint holds each of these** (`tool/lint_workflows.sh`, the strangers' road), and `.github/zizmor.yml` allows the trigger for this one file.
 
 Both gates are required for every pull request; on the one pull request that adds the workflow, `Required checks` asks for no rule yet (`tool/ci/check_required_checks.sh`), and the ruleset is applied right after its merge. One cost: the rows are the base branch's, so a stranger's change to an Intel row's own line in `tool/support.yaml` is tried only after the merge.

@@ -70,11 +70,6 @@ if [ "$outside_mode" = true ]; then
     echo '[]'
     exit 0  # passes: the rows are the own run's, which the gate of that workflow judges
   fi
-  # Without the key the rows would fall to a hosted Mac, which a stranger's code never reaches.
-  if [ "$holds" != true ]; then
-    echo "::error::plan: the strangers' workflow holds no image key (MACOS_VM_IMAGE_KEY), so its rows have no machine to run in" >&2
-    exit 1
-  fi
   jq -c '[.jobs[] | select((.needs_key // false) and (.same_repository | not)) | .id] | sort' "$table"
   exit 0  # passes: the rows of a pull request from outside that need the key
 fi
