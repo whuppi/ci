@@ -55,6 +55,8 @@ jobs:
         shell: bash
         run: |
           echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          echo "CI_THROWAWAY=${CI_THROWAWAY:-unset}"
+          [ "${CI_THROWAWAY:-}" = true ] || { echo "::error::mac-runner: the runner did not hand CI_THROWAWAY=true on to the job's steps, so ci's actions would refuse this machine" >&2; exit 1; }
           sw_vers
           sysctl -n hw.ncpu hw.memsize
       - name: The internet is reachable

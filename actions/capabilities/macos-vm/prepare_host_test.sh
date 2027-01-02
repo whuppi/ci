@@ -16,6 +16,7 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin"
 cp "$here/prepare_host.sh" "$here/clear_disk.sh" "$here/mount_volume.sh" "$scripts/"
+cp "$here/../../../tool/ci/capability_lib.sh" "$here/../../../tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
@@ -34,7 +35,7 @@ run() {
   while [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
   : > "$dir/calls"
-  env -u RUNNER_ENVIRONMENT -u RUNNER_OS PATH="$dir/bin:$PATH" CALLS="$dir/calls" MACOS_VM_KVM="$dir/kvm" \
+  env -u RUNNER_ENVIRONMENT -u RUNNER_OS -u CI_THROWAWAY PATH="$dir/bin:$PATH" CALLS="$dir/calls" MACOS_VM_KVM="$dir/kvm" \
     ${vars[@]+"${vars[@]}"} bash "$scripts/$script" "$@" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$script: exit $got, expected $want"; }
 }
@@ -59,13 +60,16 @@ hasnt "$dir/calls" "apt "
 ok "an arm64 machine is refused before anything is installed when KVM is missing"
 
 run 1 clear_disk.sh --
-has "$dir/out" "runs on a GitHub-hosted Linux runner only"
-[ ! -s "$dir/calls" ] || fail "something was removed from a machine that is not hosted"
+has "$dir/out" "this runner does not say it is one"
+[ ! -s "$dir/calls" ] || fail "something was removed from a desk"
 run 1 clear_disk.sh RUNNER_ENVIRONMENT=self-hosted RUNNER_OS=Linux --
 [ ! -s "$dir/calls" ] || fail "something was removed from a person's own Linux machine"
 run 1 clear_disk.sh RUNNER_ENVIRONMENT=github-hosted RUNNER_OS=macOS --
 [ ! -s "$dir/calls" ] || fail "something was removed from a Mac"
-ok "nothing is removed from a machine that is no hosted Linux runner"
+ok "nothing is removed from a kept machine, nor from one that is not Linux"
+run 0 clear_disk.sh RUNNER_ENVIRONMENT=self-hosted CI_THROWAWAY=true RUNNER_OS=Linux --
+has "$dir/calls" "sudo docker image prune"
+ok "a runner of one's own that says it is thrown away is cleared"
 run 0 clear_disk.sh RUNNER_ENVIRONMENT=github-hosted RUNNER_OS=Linux --
 has "$dir/calls" " /opt/hostedtoolcache /usr/share/swift"
 run 0 clear_disk.sh RUNNER_ENVIRONMENT=github-hosted RUNNER_OS=Linux INPUTS_ARCH=arm64 --

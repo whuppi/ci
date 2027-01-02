@@ -350,4 +350,22 @@ walk_case nomarkdown "10 10" 'a'
 [ ! -e "$dir/summary.md" ] || fail "a step summary was written with GITHUB_STEP_SUMMARY unset"
 ok "nothing goes to a step summary that was not asked for, and WALK_TITLE names the heading"
 
+throwaway() { env -i PATH="$PATH" "$@" bash -c 'source "$0" && require_throwaway' "$here/capability_lib.sh" 2> "$dir/refused"; }
+throwaway RUNNER_ENVIRONMENT=github-hosted || fail "a hosted runner is refused"
+throwaway RUNNER_ENVIRONMENT=self-hosted CI_THROWAWAY=true || fail "a runner that says it is thrown away is refused"
+for said in "RUNNER_ENVIRONMENT=self-hosted" "RUNNER_ENVIRONMENT=self-hosted CI_THROWAWAY=false" "CI_THROWAWAY="; do
+  read -r -a words <<< "$said"
+  ! throwaway "${words[@]}" || fail "a kept machine is let through: $said"
+  grep -F 'CI_THROWAWAY=true' "$dir/refused" > /dev/null || fail "the refusal does not say what to do: $(cat "$dir/refused")"
+done
+! throwaway || fail "a machine that says nothing is let through"
+ok "require_throwaway passes a hosted runner and one that says it is thrown away, and no other"
+
+# The two doors: each asks before it does anything.
+for action in hardware debug-ssh; do
+  [[ "$(yq -r '.runs.steps[0].run' "$here/../../actions/$action/action.yml")" == *"&& require_throwaway" ]] ||
+    fail "actions/$action does not ask first whose machine it is"
+done
+ok "actions/hardware and actions/debug-ssh ask it first"
+
 echo "capability_lib_test: all cases pass"

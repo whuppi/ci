@@ -153,7 +153,7 @@ Capabilities are independent actions under `actions/capabilities/`, each setting
 - A script finds the repository root, runs a write as root and hands results back through `tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `run_env_file`, `write_result`). A result is a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets to `GITHUB_OUTPUT`, and, for a script under `actions/capabilities/`, an `export <FOLDER>_<KEY>` line in the run's env file, which is the same result read as the make target's environment.
 - A script reaches a step as `INPUTS_<NAME>` for an input and `ROW_<NAME>` for a row value. A fault is `::error::<capability>: <message>` on stderr.
 - Every wait a script makes has a limit, declared once in a block at the script's top (see Time limits).
-- Such a script runs on a developer's machine and inside `capabilities/linux-vm`'s guest, where no action runs.
+- **ci runs only on machines that are thrown away after the job**, and installs and deletes on them without asking again. `require_throwaway` (`tool/ci/capability_lib.sh`) refuses every other machine once, at the front: the first step of `actions/hardware`, which every row passes, and of `actions/debug-ssh`. It passes a GitHub-hosted runner and a runner started with `CI_THROWAWAY=true`. A virtual machine that ci starts is asked on its host alone. `actions/capabilities/macos-vm/clear_disk.sh` asks the same function once more, since it removes toolchains and a person may run it by hand.
 
 ### A machine holds nothing of its runner
 

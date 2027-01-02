@@ -15,6 +15,11 @@
 #   runner_system        prints the runner's system and architecture, RUNNER_OS and
 #                        RUNNER_ARCH in lower case with a hyphen between: the form
 #                        an archive's name holds
+#   require_throwaway    fails on a runner that is kept after the job, saying why and
+#                        what to do. ci installs and deletes on the machine it runs
+#                        on, so it runs on GitHub's hosted runners and on runners
+#                        started with CI_THROWAWAY=true, and on no other. It is asked
+#                        once, at the front (actions/hardware, actions/debug-ssh).
 #   run_env_file         prints the env file of the run: the one file actions/row-run
 #                        sources before the row's make target. It fails, printing
 #                        nothing, when RUNNER_TEMP names no folder (an offline
@@ -83,6 +88,14 @@ ci_root() {
 # workflow input keeps working.
 list_words() {
   printf '%s' "${1:-}" | tr -s ' \t\r' '\n' | sed '/^$/d'
+}
+
+require_throwaway() {
+  if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || [ "${CI_THROWAWAY:-}" = true ]; then
+    return 0  # passes: the machine is thrown away after the job
+  fi
+  echo "::error::ci installs and deletes on the machine it runs on, so it runs only on a machine that is thrown away after the job, and this runner does not say it is one. Run each job in a fresh virtual machine or container, its runner started with CI_THROWAWAY=true, as mac-runner does." >&2
+  return 1
 }
 
 runner_system() {

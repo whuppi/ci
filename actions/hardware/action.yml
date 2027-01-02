@@ -33,6 +33,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # ci runs only on machines that are thrown away after the job; every other one is
+    # refused here, before anything else.
+    - shell: bash
+      run: source "$GITHUB_ACTION_PATH/../../tool/ci/capability_lib.sh" && require_throwaway
+
     # What the row runs on, for a reader who asks why it was slow.
     - shell: bash
       run: bash "$GITHUB_ACTION_PATH/machine.sh"

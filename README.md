@@ -41,7 +41,7 @@ Replace `vX.Y.Z` everywhere with a release tag from the [releases page](https://
 
 ### 1. Run a make target on a runner
 
-A job of your own workflow hands a row to `actions/row`:
+A job of your own workflow hands a row to `actions/row`. Its `runs-on` names a GitHub-hosted runner, or a runner of yours that is thrown away after the job and is started with `CI_THROWAWAY=true` (as [`mac-runner`](mac-runner/README.md) does): ci installs and deletes on the machine it runs on, and refuses any other.
 
 ```yaml
   test-web:

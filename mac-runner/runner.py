@@ -90,6 +90,12 @@ def gh(method: str, path: str, body: dict | None = None, check: bool = True) -> 
     return json.loads(proc.stdout) if proc.stdout.strip() else {}
 
 
+def job_command(folder: str, config: str) -> str:
+    """The command that runs one job in the VM. CI_THROWAWAY tells ci's actions that
+    the VM is deleted after the job; they refuse a runner that does not say so."""
+    return f"cd {folder} && CI_THROWAWAY=true ./run.sh --jitconfig '{config}'"
+
+
 def vm_exec(vm: str, script: str, timeout: float | None = None, check: bool = True) -> subprocess.CompletedProcess:
     """Runs a shell script inside a running VM through the Tart guest agent, as its `admin` user."""
     return run("tart", "exec", vm, "/bin/zsh", "-lc", script, timeout=timeout, check=check, quiet=True)
@@ -407,7 +413,7 @@ class Slot(threading.Thread):
             def seat_run(seat: int) -> None:
                 folder = RUNNER_DIR if seat == 0 else f"{RUNNER_DIR}-{seat}"
                 # One job, then the runner exits by itself. The config is single-use and only ever reaches the VM.
-                result = vm_exec(name, f"cd {folder} && ./run.sh --jitconfig '{configs[seat]}'", check=False)
+                result = vm_exec(name, job_command(folder, configs[seat]), check=False)
                 done[seat] = True
                 tail = (result.stdout or "").strip().splitlines()[-2:]
                 log(f"slot {self.index}: {name}-{seat} done ({result.returncode}): {' | '.join(tail)[-200:]}")

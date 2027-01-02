@@ -22,6 +22,11 @@ QUIET = dict(free_percent=60, pressure_level=1, total_mb=49152, load1=2.0, ncpu=
              vm_memory_mb=12288, vm_cpu=5, keep_free_percent=15)
 
 
+class JobCommand(unittest.TestCase):
+    def test_the_runner_is_started_as_thrown_away(self) -> None:
+        self.assertEqual(runner.job_command("r", "c"), "cd r && CI_THROWAWAY=true ./run.sh --jitconfig 'c'")
+
+
 class RoomForVm(unittest.TestCase):
     def test_room_on_a_quiet_host(self) -> None:
         self.assertEqual(runner.room_for_vm(**QUIET), (True, "room"))

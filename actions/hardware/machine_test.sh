@@ -90,7 +90,7 @@ echo "ok: a script that asks for one flag of level 4 is caught"
 
 # The action prints it first, and row-setup calls the action once the row is read, before
 # any capability.
-[ "$(yq -r '.runs.steps[0].run' "$here/action.yml")" = 'bash "$GITHUB_ACTION_PATH/machine.sh"' ] || fail "the action does not start with this line"
+[ "$(yq -r '.runs.steps[1].run' "$here/action.yml")" = 'bash "$GITHUB_ACTION_PATH/machine.sh"' ] || fail "the action does not say this line first after the check of the machine"
 steps="$(yq -r '.runs.steps[:3] | .[] | .run // .uses' "$here/../row-setup/action.yml" | tr '\n' ' ')"
 case "$steps" in *start_clock.sh*resolve_row.sh*actions/hardware@*) ;; *) fail "row-setup does not start with the clock, the row and this action: $steps" ;; esac
 echo "ok: row-setup prints it at its start"
