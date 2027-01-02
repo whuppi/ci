@@ -1,0 +1,255 @@
+name: Probe, iOS 27's data migration with its plugin watchdog off
+on:
+  push:
+    branches: [probe/ios27-watchdog]
+permissions: {}
+# datamigrator kills a plugin of a new device's data migration that runs past its time, and saves
+# the migration as failed. iOS 26.0's DataMigration.framework asks the preference
+# DMWatchdogPluginsAfterTimeout of com.apple.migration first, and does not where it is false.
+# Each job of the arm64 machine boots four new iPhones of iOS 27, two as they are (plain) and two
+# with that key written into the shut down phone's data/Library/Preferences/com.apple.migration.plist
+# (off), in turn. Of each: the boot's end and time, the saved result, whether the key is still
+# there, datamigrator's own counts of "will watchdog" and "Got Watchdogged" with their seconds,
+# and whether Safari loads a page. A phone whose boot failed is booted once more. The first phone
+# of each job also keeps what lsd registered and when. One job reads who asks the preference.
+env:
+  CI_REF: 40baae77cf0feeadb19dc7b42e5440eedbce81fb
+defaults:
+  run:
+    shell: bash
+jobs:
+  phone:
+    name: watchdog ${{ matrix.copy }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { copy: 1, arms: "plain off plain off", read: "true" }
+          - { copy: 2, arms: "off plain off plain", read: "false" }
+          - { copy: 3, arms: "plain off plain off", read: "false" }
+          - { copy: 4, arms: "off plain off plain", read: "false" }
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: macos-golden-gate-xcode:27.2
+      MACOS_VM_MACOS: "27"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "900"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - name: The processor
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r), arms ${{ matrix.arms }}" |
+            tee "$RUNNER_TEMP/out/phases.txt" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/out/phases.txt"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The package and the guest's script
+        run: |
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          mkdir -p pkg
+          cp -R ci pkg/ci
+          (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          mkdir -p pkg/probe
+          echo "${{ matrix.arms }}" > pkg/probe/arms
+          echo "${{ matrix.read }}" > pkg/probe/read
+          # What one phone's records say, as numbers.
+          cat > pkg/probe/say.py <<'EOF'
+          import collections
+          import plistlib
+          import re
+          import sys
+
+
+          def saved(path):
+              try:
+                  found = plistlib.load(open(path, "rb"))
+              except OSError:
+                  return "no saved record"
+              plugins = found.get("DMMigrationPluginResults", {})
+              rows = sorted(((one.get("kDMMigrationPluginResultsDuration", 0), name.replace("com.apple.", ""),
+                              one.get("kDMMigrationPluginResultsPhaseDescription", "")) for name, one in plugins.items()), reverse=True)
+              return "success=%s, %d plugins, %.0f s in all; failed: %s; over 10 s: %s; key in the file: %s" % (
+                  found.get("DMLastMigrationResults", {}).get("success"), len(rows), sum(r[0] for r in rows),
+                  ", ".join("%s %.1f" % (n, d) for d, n, p in rows if not p.endswith("WithSuccess")) or "none",
+                  ", ".join("%s %.1f" % (n, d) for d, n, p in rows if d > 10 and p.endswith("WithSuccess")) or "none",
+                  found.get("DMWatchdogPluginsAfterTimeout", "absent"))
+
+
+          def migrator(path):
+              text = open(path, errors="replace").read()
+              will = re.findall(r"will watchdog .*? after (\d+) seconds", text)
+              got = re.findall(r"watchdog\w* for (\S+)|(\S+) \([^)]*\)[^\n]*Got Watchdogged", text)
+              killed = re.findall(r"Got Watchdogged, pid \d+, after (\d+) seconds", text)
+              return "lines %d; will watchdog: %d, after seconds %s; Got Watchdogged: %d, after seconds %s; %s" % (
+                  text.count("\n"), len(will), dict(collections.Counter(will)) or "-", len(killed), dict(collections.Counter(killed)) or "-",
+                  ", ".join(sorted({a or b for a, b in got})[:6]))
+
+
+          def registered(path):
+              lines = [l for l in open(path, errors="replace").read().split("\n") if re.match(r"\d{4}-", l)]
+              apps = [l for l in lines if "registered app bundle" in l.lower()]
+              at = lambda l: l[11:19]
+              return "lsd lines %d, from %s to %s; apps registered %d, from %s to %s" % (
+                  len(lines), at(lines[0]) if lines else "-", at(lines[-1]) if lines else "-",
+                  len(apps), at(apps[0]) if apps else "-", at(apps[-1]) if apps else "-")
+
+
+          def off(path):
+              try:
+                  found = plistlib.load(open(path, "rb"))
+              except OSError:
+                  found = {}
+              found["DMWatchdogPluginsAfterTimeout"] = False
+              with open(path, "wb") as file:
+                  plistlib.dump(found, file, fmt=plistlib.FMT_BINARY)
+              return "written beside %d other keys" % (len(found) - 1)
+
+
+          print({"saved": saved, "migrator": migrator, "registered": registered, "off": off}[sys.argv[1]](sys.argv[2]))
+          EOF
+          # Who sends the message, and what stands around the sends: the method's name and the lines before.
+          cat > pkg/probe/caller.py <<'EOF'
+          import collections
+          import re
+          import sys
+
+          before = collections.deque(maxlen=70)
+          method, left = "?", 0
+          for line in sys.stdin:
+              if re.match(r"^[-+]\[.*\]:$|^_\w+:$", line):
+                  method = line.strip()
+              hit = re.search(r"shouldWatchdogPluginsAfterTimeout|os_variant_has_internal_content", line)
+              if hit:
+                  sys.stdout.write("==== %s in %s\n" % (hit[0], method))
+                  if "shouldWatchdog" in hit[0]:
+                      sys.stdout.write("".join(before))
+                      left = 25
+                  sys.stdout.write(line)
+                  before.clear()
+              elif left:
+                  sys.stdout.write(line)
+                  left -= 1
+              else:
+                  before.append(line)
+          EOF
+          cat > pkg/probe/phones.sh <<'EOF'
+          set -uo pipefail
+          export IOS_SIMULATOR_SCALE=6 BOUNDED_SUBJECT=probe
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          source "$CI_TOOL_ROOT/tool/ci/capability_lib.sh"
+          out="$PWD/test-results"; mkdir -p "$out"
+          say() { echo "probe: $(date +%s) $*" | tee -a "$out/probe.txt"; }
+          tell() { python3 -I "$PWD/probe/say.py" "$1" "$2" 2>&1 | tail -n 1; }
+          load() { sysctl -n vm.loadavg | tr -d '{}'; }
+          runtimes="$(xcrun simctl list runtimes -j)"
+          runtime="$(jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("27")))] | last | .identifier' <<< "$runtimes")"
+          root="$(jq -r --arg r "$runtime" '.runtimes[] | select(.identifier == $r) | .bundlePath' <<< "$runtimes")/Contents/Resources/RuntimeRoot"
+          type="$(jq -r --arg r "$runtime" '.runtimes[] | select(.identifier == $r) | [.supportedDeviceTypes[] | select(.name == "iPhone 17e")][0].identifier // empty' <<< "$runtimes")"
+          say "macOS $(sw_vers -productVersion), runtime $runtime, type ${type:-none}, load $(load)"
+          [ -n "$type" ] || { say "NOT MEASURED: no iPhone 17e"; exit 1; }
+          say "in the runtime: $(find "$root/Applications" -maxdepth 1 -name '*.app' | wc -l | tr -d ' ') apps, $(find "$root" -name '*.appex' -type d 2> /dev/null | wc -l | tr -d ' ') app extensions"
+          if [ "$(cat probe/read)" = true ]; then
+            find "$root/System/Library/PrivateFrameworks/DataMigration.framework" -type f -perm +111 2> /dev/null | while IFS= read -r program; do
+              echo "#### $program"
+              xcrun otool -tvV "$program" 2> /dev/null | python3 -I probe/caller.py
+            done > "$out/caller.txt"
+            say "who asks: $(grep '^====' "$out/caller.txt" | sort | uniq -c | tr '\n' ';' | cut -c1-900)"
+          fi
+          bounded 3600 xcrun simctl runtime dyld_shared_cache update "$runtime" > /dev/null 2>&1 || say "the shared cache was not built"
+
+          booted() { # <udid> <label>: one boot, with what ran beside it every minute
+            local t=$SECONDS watcher
+            ( while :; do echo "== $(date +%s) load $(load)"; ps -axo %cpu,etime,comm -r | sed -n 2,16p | cut -c1-200; sleep 60; done ) > "$out/$2-beside.txt" 2>&1 &
+            watcher=$!
+            bounded 2400 xcrun simctl bootstatus "$1" -b > "$out/$2-bootstatus.log" 2>&1 || echo "bootstatus ended with $?" >> "$out/$2-bootstatus.log"
+            kill "$watcher" 2> /dev/null
+            wait "$watcher" 2> /dev/null
+            if grep -q "Data Migration Failed" "$out/$2-bootstatus.log"; then echo "Data Migration Failed after $((SECONDS - t)) s"
+            elif grep -q "isTerminal=YES" "$out/$2-bootstatus.log"; then echo "Finished after $((SECONDS - t)) s"
+            else echo "no terminal status after $((SECONDS - t)) s"; fi
+          }
+          after() { # <udid> <label>: the saved result, then the migrator's own lines
+            local prefs="$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Library/Preferences/com.apple.migration.plist"
+            say "$2 saved: $(tell saved "$prefs")"
+            bounded 1500 xcrun simctl spawn "$1" log show --info --last 45m --style compact --predicate 'process == "datamigrator"' > "$out/$2-datamigrator.log" 2>&1 || say "$2 the log read was cut"
+            say "$2 migrator: $(tell migrator "$out/$2-datamigrator.log")"
+          }
+          n=0
+          for arm in $(cat probe/arms); do
+            n=$((n + 1)); label="phone$n-$arm"
+            udid="$(xcrun simctl create "$label" "$type" "$runtime")" || { say "$label NOT MEASURED: no device was made"; continue; }
+            bash "$S/quiet_simulator.sh" "$udid" > /dev/null || say "$label the daemons were not written off"
+            if [ "$arm" = off ]; then
+              prefs="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Preferences"
+              mkdir -p "$prefs"
+              say "$label key: $(tell off "$prefs/com.apple.migration.plist")"
+            fi
+            say "$label load before: $(load)"
+            say "$label first boot: $(booted "$udid" "$label-first")"
+            after "$udid" "$label-first"
+            t=$SECONDS
+            if IOS_SIMULATOR_PAGE_LIMIT=100 IOS_SIMULATOR_UDID="$udid" bash "$S/prove_safari_page.sh" > "$out/$label-page.log" 2>&1; then
+              say "$label page: loads after $((SECONDS - t)) s"
+            else
+              say "$label page: FAILED after $((SECONDS - t)) s: $(grep -E '::error::' "$out/$label-page.log" | tail -1 | cut -c1-220)"
+            fi
+            if [ "$n" = 1 ]; then
+              bounded 1500 xcrun simctl spawn "$udid" log show --info --last 60m --style compact --predicate 'process == "lsd" AND (eventMessage CONTAINS[c] "LSDatabaseBuilder" OR eventMessage CONTAINS[c] "regist" OR eventMessage CONTAINS[c] "seed")' > "$out/$label-lsd.log" 2>&1 || say "$label the lsd read was cut"
+              say "$label $(tell registered "$out/$label-lsd.log")"
+            fi
+            bounded 900 xcrun simctl shutdown "$udid" > /dev/null 2>&1 || say "$label did not shut down"
+            if grep -q "$label first boot: Data Migration Failed" "$out/probe.txt"; then
+              say "$label second boot: $(booted "$udid" "$label-second")"
+              after "$udid" "$label-second"
+              bounded 900 xcrun simctl shutdown "$udid" > /dev/null 2>&1 || true
+            fi
+            bounded 900 xcrun simctl delete "$udid" || say "$label was not deleted"
+          done
+          grep -qE "first boot: (Data Migration Failed|Finished)" "$out/probe.txt" || { say "NOT MEASURED: no first boot ended"; exit 1; }
+          EOF
+          printf '\nprobe-row:\n\t@bash probe/phones.sh\n' >> pkg/Makefile
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          echo "PHASE system and emulator: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The machine and its screen
+        run: |
+          RESULT_FILE="" bash ci/actions/capabilities/macos-vm/boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; exit 1; }
+      - name: Four phones
+        working-directory: pkg
+        run: |
+          ROW_TIMEOUT=260 bash ../ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh probe-row 2>&1 | tee "$OUT/row.txt" || true
+      - name: The result
+        if: always()
+        run: |
+          export vm="$MACOS_VM_DIR"
+          source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+          mkdir -p "$OUT/guest"
+          bounded 900 vm_ssh 'cd /Users/runner && find . -type d -name test-results -prune -print0 | tar --null -T - -cf -' > "$RUNNER_TEMP/guest.tar" 2> /dev/null &&
+            tar -C "$OUT/guest" -xf "$RUNNER_TEMP/guest.tar" || echo "NOT MEASURED: no record came from the guest" | tee -a "$OUT/phases.txt"
+          cp "$vm/qemu.log" "$OUT/qemu.log" 2> /dev/null || true
+          { echo '```'; cat "$OUT/phases.txt"; find "$OUT/guest" -name probe.txt -exec cat {} + | cut -c1-600; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+          find "$OUT/guest" -name probe.txt -exec grep -lE "first boot: (Data Migration Failed|Finished)" {} + > /dev/null ||
+            { echo "::error::no first boot ended, so this job measured nothing"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "watchdog-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
