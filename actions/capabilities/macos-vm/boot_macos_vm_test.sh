@@ -91,6 +91,14 @@ case "$last" in
     sleep "${TOOLS_SLEEP:-0}" ;;
   "sw_vers -productVersion"*) printf '%s\n' "${GUEST_MACOS:-27.2}"; [ -z "${NO_XCODE:-}" ] && printf 'Xcode %s\nBuild version 1A1\n' "${GUEST_XCODE:-27.2}"; exit 0 ;;
   sw_vers*) echo "a stub of macOS" ;;
+  # LOSE_USER=<n>: the guest closes the connection on the first n tries to make the user.
+  "cat > /tmp/user.sh"*)
+    cat > /dev/null
+    if [ "$(grep -c -F 'cat > /tmp/user.sh' "$CALLS")" -le "${LOSE_USER:-0}" ]; then
+      echo "Connection to 127.0.0.1 closed by remote host." >&2
+      exit 255
+    fi
+    exit "${USER_EXIT:-0}" ;;
 esac
 STUB
 printf '#!/usr/bin/env bash\n[ -n "${NO_HOST_KEY:-}" ] || echo "[127.0.0.1]:2222 ssh-ed25519 AAAAARM"\n' > "$dir/bin/ssh-keyscan"
@@ -258,6 +266,21 @@ has "$dir/calls" "ssh password runner: sudo -n true && test -O ~ && test -w ~"
 has "$dir/calls" "ssh runner: sw_vers"
 has "$dir/vm/known_hosts" "ssh-ed25519 AAAAARM"
 ok "admin makes the user runner, whose key is then used"
+made() { grep -c -F 'cat > /tmp/user.sh' "$dir/calls"; }
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" LOSE_USER=1
+has "$dir/out" "::warning::macos-vm: the connection was lost while the user runner was made"
+has "$dir/calls" "ssh password admin: sysctl -n kern.boottime"
+[ "$(made)" = 2 ] || fail "the user was not made once more: $(cat "$dir/calls")"
+ok "a connection lost while the user is made is waited out, the guest is asked why, and the user made again"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" LOSE_USER=2
+has "$dir/out" "the user runner could not be made"
+[ "$(made)" = 2 ] || fail "not two tries: $(cat "$dir/calls")"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" USER_EXIT=1
+has "$dir/out" "the user runner could not be made"
+[ "$(made)" = 1 ] || fail "a script that failed was run again: $(cat "$dir/calls")"
+hasnt "$dir/out" "the connection was lost"
+ok "a connection lost twice is red, and a script that fails is not run again"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=2
 has "$dir/calls" "quiet as runner"
 hasnt "$dir/out" "::warning::"
 run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" QUIET_EXIT=1

@@ -35,7 +35,23 @@ vm_wait_login || vm_fail "the user admin of the pulled system cannot log in"
 make_user() {
   vm_ssh_password 'cat > /tmp/user.sh && echo admin | sudo -S sh /tmp/user.sh' < "$here/guest_arm64_user.sh"
 }
-bounded "$MACOS_VM_LOGIN_LIMIT" make_user || vm_fail "the user runner could not be made"
+made=0
+bounded "$MACOS_VM_LOGIN_LIMIT" make_user || made=$?
+# 255 is ssh's own status: the guest closed the connection under the script, as a macOS
+# that restarts on its first start does. The script may run again, so the guest is waited
+# for, asked why, and the user made once more. Any other failure is final.
+if [ "$made" = 255 ]; then
+  echo "::warning::macos-vm: the connection was lost while the user runner was made; waiting for the guest and making it again"
+  vm_wait_login || vm_fail "the guest did not answer again after the connection was lost"
+  why() {
+    vm_ssh_password 'sysctl -n kern.boottime; last -6 reboot shutdown
+      log show --last 5m --style compact --predicate "process == \"shutdown\" OR process == \"reboot\" OR eventMessage CONTAINS[c] \"system shutdown\"" 2> /dev/null | tail -n 20'
+  }
+  bounded "$MACOS_VM_TRY_LIMIT" why || echo "macos-vm: the guest did not say why"
+  made=0
+  bounded "$MACOS_VM_LOGIN_LIMIT" make_user || made=$?
+fi
+[ "$made" = 0 ] || vm_fail "the user runner could not be made"
 
 export VM_LOGIN="runner"
 bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password 'sudo -n true && test -O ~ && test -w ~' ||

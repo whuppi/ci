@@ -15,7 +15,7 @@ has() { grep -F -- "$2" "$1" > /dev/null || { cat "$1" >&2; fail "$1 lacks: $2";
 hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 
 mkdir -p "$dir/bin" "$dir/posts" "$dir/home"
-stubs="diskutil shutdown chown sysadminctl createhomedir pmset ssh-keygen launchctl sudo softwareupdate xcode-select clang lipo xcodebuild xip curl sleep stat pgrep"
+stubs="diskutil dscl shutdown chown sysadminctl createhomedir pmset ssh-keygen launchctl sudo softwareupdate xcode-select clang lipo xcodebuild xip curl sleep stat pgrep"
 for stub in $stubs; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$stub" > "$dir/bin/$stub"; done
 cat > "$dir/bin/curl" <<'STUB'
 #!/bin/sh
@@ -56,6 +56,7 @@ cat > "$dir/bin/sudo" <<'STUB'
 echo "sudo $*" >> "$CALLS"
 case "$*" in *"${SUDO_FAILS:-no such word}"*) exit 1 ;; esac
 STUB
+printf '#!/bin/sh\necho "dscl $*" >> "$CALLS"\nexit "${NO_USER:-0}"\n' > "$dir/bin/dscl"
 chmod +x "$dir"/bin/*
 export PATH="$dir/bin:$PATH"
 for stub in $stubs; do [ "$(command -v "$stub")" = "$dir/bin/$stub" ] || fail "the stub of $stub is not the one that runs"; done
@@ -128,6 +129,26 @@ rm -rf "$system/etc/sudoers.d"
 run 0 sh "$here/guest_arm64_user.sh" SETUP_ROOT="$system" --
 [ -d "$system/Users/runner" ] || fail "a home that is no link was removed"
 ok "the arm64 system gets the same user, with a home of its own where the image had a link"
+# A user that a cut run left is deleted and made anew; a finished one, and none, are not.
+made="$system/private/var/db/.runner-made"
+[ -e "$made" ] || fail "a run that ended left no mark"
+# again [VAR=value...]: one more run, with the sudoers file that the run before made read
+# only taken away first, which root would write over.
+again() {
+  rm -rf "$system/etc/sudoers.d"
+  run 0 sh "$here/guest_arm64_user.sh" SETUP_ROOT="$system" "$@" --
+}
+again
+hasnt "$dir/calls" "sysadminctl -deleteUser"
+rm "$made"
+again NO_USER=1
+hasnt "$dir/calls" "sysadminctl -deleteUser"
+rm "$made"
+again
+[ "$(grep -n -x "sysadminctl -deleteUser runner" "$dir/calls" | cut -d: -f1)" -lt "$(grep -n -F "sysadminctl -addUser runner" "$dir/calls" | cut -d: -f1)" ] ||
+  fail "a half made user was not deleted before it was made anew: $(cat "$dir/calls")"
+[ -e "$made" ] || fail "the run that made the user anew left no mark"
+ok "a user that a cut run left half made is deleted and made anew, and a finished one is left"
 
 run 0 bash "$here/guest_quiet.sh" --
 has "$dir/calls" "sudo -n mdutil -a -i off"
